@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>অ্যাডমিন প্যানেল</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--text:#1b2733;--sub:#6b7a88;--line:#e3e7eb;--acc:#0b7a66;--red:#d93a3a;--in:#f0f2f5;--out:#d9fdd3}
+@media(prefers-color-scheme:dark){:root{--bg:#0f161b;--card:#18222a;--text:#e6edf2;--sub:#8b9ba8;--line:#27343e;--acc:#2bb59a;--red:#ef6a6a;--in:#202c33;--out:#005c4b}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font-family:system-ui,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--text);font-size:15px}
+nav{display:flex;gap:6px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;flex-wrap:wrap;z-index:2}
+nav b{margin-right:12px}nav .sp{flex:1}
+button,input{font:inherit}
+button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on,button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.red{color:var(--red)}
+input{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+main{max-width:1200px;margin:auto;padding:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.stat,.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.stat b{font-size:26px;display:block}.stat small,.sub,small{color:var(--sub)}
+#login{display:grid;place-items:center;min-height:100vh}
+#login .box{width:min(340px,92vw);display:flex;flex-direction:column;gap:10px}
+#lerr{color:var(--red);min-height:1.2em;font-size:13px}
+.bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--sub);font-weight:600;font-size:13px}
+.acts{display:flex;gap:6px;flex-wrap:wrap}.acts button{padding:4px 9px;font-size:13px}
+#feed{max-height:420px;overflow:auto}
+.f{padding:7px 0;border-bottom:1px solid var(--line)}
+.split{display:grid;grid-template-columns:340px 1fr;gap:12px;align-items:start}
+@media(max-width:800px){.split{grid-template-columns:1fr}}
+#clist{max-height:70vh;overflow:auto}
+.ci{padding:10px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column}
+.ci:hover,.ci.on{background:var(--in)}
+.vh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.chip{background:var(--in);border-radius:14px;padding:3px 10px;font-size:13px}
+.chip a{cursor:pointer;color:var(--red);margin-left:4px}
+.mbox{max-height:62vh;overflow:auto;display:flex;flex-direction:column}
+.m{max-width:80%;padding:6px 10px;border-radius:8px;background:var(--in);margin:3px 0;align-self:flex-start;white-space:pre-wrap;word-break:break-word;position:relative}
+.m.r{align-self:flex-end;background:var(--out)}
+.m .who{display:block;font-size:12px}
+.m .del{cursor:pointer;position:absolute;top:4px;right:6px;font-size:12px;opacity:.5}
+.m .del:hover{opacity:1}
+.m.r .del{left:6px;right:auto}
+</style>
+</head>
+<body>
+<div id="login">
+ <div class="box">
+  <h2>🛡 অ্যাডমিন লগইন</h2>
+  <input id="lid" inputmode="numeric" maxlength="11" placeholder="অ্যাডমিনের ১১ সংখ্যার নাম্বার">
+  <input id="lpw" type="password" placeholder="পাসওয়ার্ড">
+  <div id="lerr"></div>
+  <button class="pri" id="lgo">লগইন</button>
+ </div>
+</div>
+
+<div id="panel" hidden>
+ <nav>
+  <b>🛡 অ্যাডমিন</b>
+  <button data-t="dash">ড্যাশবোর্ড</button>
+  <button data-t="users">ইউজার</button>
+  <button data-t="chats">চ্যাট মনিটর</button>
+  <span class="sp"></span>
+  <button id="out">লগআউট</button>
+ </nav>
+ <main>
+  <section id="dash">
+   <div class="cards" id="cards"></div>
+   <div class="box"><b>সরাসরি মেসেজ (লাইভ)</b><div id="feed"><p class="sub" style="padding:8px 0">নতুন মেসেজ এলে এখানে দেখাবে...</p></div></div>
+  </section>
+
+  <section id="users" hidden>
+   <div class="bar"><input id="us" placeholder="নাম বা নাম্বার দিয়ে খুঁজুন"><button class="pri" id="usb">খুঁজুন</button></div>
+   <div class="tw"><table>
+    <thead><tr><th>নাম্বার</th><th>নাম</th><th>অবস্থা</th><th>শেষ দেখা</th><th>মেসেজ</th><th>কাজ</th></tr></thead>
+    <tbody id="utb"></tbody>
+   </table></div>
+  </section>
+
+  <section id="chats" hidden>
+   <div class="bar"><input id="cu" placeholder="নির্দিষ্ট ইউজারের নাম্বার (ফাঁকা = সব)" inputmode="numeric"><button class="pri" id="cb">দেখান</button></div>
+   <div class="split">
+    <div class="box" id="clist"></div>
+    <div class="box" id="view"><p class="sub">বামের তালিকা থেকে একটি চ্যাট বেছে নিন</p></div>
+   </div>
+  </section>
+ </main>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const bn=s=>s.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+const F=ts=>ts?new Date(ts).toLocaleString('bn-BD',{dateStyle:'medium',timeStyle:'short'}):'—';
+let tok=sessionStorage.getItem('atok'),live,timer,viewId=null,viewTitle='',viewSig='';
+
+async function api(path,method='GET',body){
+ const r=await fetch('/api/admin'+path,{method,headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:body?JSON.stringify(body):undefined});
+ if(r.status===401){showLogin('এটি অ্যাডমিন অ্যাকাউন্ট নয় বা সেশন শেষ হয়েছে');throw 0}
+ const d=await r.json();if(!r.ok){alert(d.error||'ত্রুটি হয়েছে');throw 0}return d}
+
+function showLogin(m){tok=null;sessionStorage.removeItem('atok');clearInterval(timer);if(live)live.close();
+ $('#panel').hidden=true;$('#login').hidden=false;$('#lerr').textContent=m||''}
+$('#lgo').onclick=async()=>{
+ const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bn($('#lid').value.trim()),password:$('#lpw').value})});
+ const d=await r.json();if(!r.ok){$('#lerr').textContent=d.error;return}
+ tok=d.token;sessionStorage.setItem('atok',tok);enter()};
+$('#lpw').onkeydown=e=>{if(e.key==='Enter')$('#lgo').click()};
+$('#out').onclick=()=>showLogin();
+
+async function enter(){
+ try{await stats()}catch{return}
+ $('#login').hidden=true;$('#panel').hidden=false;
+ live=io({auth:{token:tok,admin:1}});live.on('admin_message',addFeed);
+ tab('dash');
+ timer=setInterval(()=>{if(!$('#chats').hidden&&viewId)openChat(viewId,true);if(!$('#dash').hidden)stats()},5000)}
+
+async function stats(){const s=await api('/stats');const c=$('#cards');c.replaceChildren();
+ [['মোট ইউজার',s.users],['এখন অনলাইন',s.online],['মোট মেসেজ',s.messages],['গত ২৪ ঘণ্টায় মেসেজ',s.day],['গ্রুপ',s.groups]]
+  .forEach(([l,v])=>{const d=el('div','stat');d.append(el('b',null,v),el('small',null,l));c.append(d)})}
+function addFeed(m){const f=$('#feed');if(f.firstChild&&f.firstChild.tagName==='P')f.replaceChildren();
+ const d=el('div','f');d.append(el('small',null,F(m.ts)+' · '+m.label),el('div',null,m.senderName+': '+m.body));
+ f.prepend(d);while(f.children.length>100)f.lastChild.remove()}
+
+function tab(n){['dash','users','chats'].forEach(x=>{$('#'+x).hidden=x!==n;document.querySelector('[data-t='+x+']').classList.toggle('on',x===n)});
+ if(n==='dash')stats();if(n==='users')loadUsers();if(n==='chats')loadChats()}
+document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+
+/* ইউজার */
+async function loadUsers(){
+ const list=await api('/users?search='+encodeURIComponent(bn($('#us').value.trim())));
+ const tb=$('#utb');tb.replaceChildren();
+ for(const u of list){const tr=el('tr');
+  const st=u.banned?'🚫 বন্ধ':u.online?'🟢 অনলাইন':'⚪ অফলাইন';
+  [u.id,u.name+(u.admin?' (অ্যাডমিন)':''),st,F(u.lastSeen),u.msgs].forEach(x=>tr.append(el('td',null,x)));
+  const td=el('td'),a=el('div','acts');td.append(a);
+  const B=(t,fn,c)=>{const b=el('button',c,t);b.onclick=fn;a.append(b)};
+  B('চ্যাট দেখুন',()=>{$('#cu').value=u.id;tab('chats')});
+  if(!u.admin){
+   B('পাসওয়ার্ড',async()=>{const p=prompt(u.name+' এর নতুন পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর):');
+    if(p){await api('/users/'+u.id+'/password','POST',{password:p});alert('পাসওয়ার্ড বদলানো হয়েছে')}});
+   B('নাম বদল',async()=>{const n=prompt('নতুন নাম:',u.name);if(n&&n.trim()){await api('/users/'+u.id+'/name','POST',{name:n.trim()});loadUsers()}});
+   B(u.banned?'আনব্লক':'ব্লক',async()=>{if(confirm((u.banned?'আনব্লক':'ব্লক')+' করবেন? — '+u.name)){await api('/users/'+u.id+'/ban','POST',{banned:!u.banned});loadUsers()}},'red');
+   B('ডিলিট',async()=>{if(confirm(u.name+' কে এবং তার সব মেসেজ স্থায়ীভাবে মুছে ফেলবেন?')){await api('/users/'+u.id,'DELETE');loadUsers()}},'red')}
+  tr.append(td);tb.append(tr)}}
+$('#usb').onclick=loadUsers;$('#us').onkeydown=e=>{if(e.key==='Enter')loadUsers()};
+
+/* চ্যাট মনিটর */
+async function loadChats(){
+ const list=await api('/chats?user='+encodeURIComponent(bn($('#cu').value.trim())));
+ const L=$('#clist');L.replaceChildren();
+ if(!list.length)L.append(el('p','sub','কোনো চ্যাট পাওয়া যায়নি'));
+ for(const c of list){const d=el('div','ci'+(c.id===viewId?' on':''));
+  d.append(el('b',null,(c.type==='group'?'👥 ':'')+c.title),
+   el('small',null,c.count+' মেসেজ'+(c.type==='group'?' · '+c.members+' সদস্য':'')+' · '+F(c.last)));
+  d.onclick=()=>{viewId=c.id;viewTitle=c.title;viewSig='';openChat(c.id);[...L.children].forEach(x=>x.classList.remove('on'));d.classList.add('on')};
+  L.append(d)}}
+$('#cb').onclick=loadChats;$('#cu').onkeydown=e=>{if(e.key==='Enter')loadChats()};
+
+async function openChat(id,quiet){
+ const d=await api('/chat?id='+encodeURIComponent(id));
+ const sig=d.messages.length+':'+(d.messages.length?d.messages[d.messages.length-1].id:0)+JSON.stringify(d.group);
+ if(quiet&&sig===viewSig)return;viewSig=sig;
+ const V=$('#view');V.replaceChildren();
+ const h=el('div','vh');h.append(el('b',null,d.group?'👥 '+d.group.name:viewTitle));
+ const a=el('div','acts');h.append(a);
+ const B=(t,fn,c)=>{const b=el('button',c,t);b.onclick=fn;a.append(b)};
+ const gnum=id.slice(2);
+ if(d.group){
+  B('নাম বদল',async()=>{const n=prompt('গ্রুপের নতুন নাম:',d.group.name);if(n&&n.trim()){await api('/groups/'+gnum+'/rename','POST',{name:n.trim()});viewTitle=n.trim();loadChats();openChat(id)}});
+  B('সদস্য যোগ',async()=>{const n=prompt('যোগ করার ১১ সংখ্যার নাম্বার:');if(n){await api('/groups/'+gnum+'/members','POST',{userId:bn(n.trim())});openChat(id)}})}
+ B('পুরো চ্যাট ডিলিট',async()=>{if(confirm('এই চ্যাটের সব মেসেজ স্থায়ীভাবে মুছবেন?')){await api('/chat?id='+encodeURIComponent(id),'DELETE');viewId=null;V.replaceChildren(el('p','sub','চ্যাট মুছে ফেলা হয়েছে'));loadChats()}},'red');
+ V.append(h);
+ if(d.group){const mb=el('div','chips');
+  for(const m of d.group.members){const c=el('span','chip',m.name+' ('+m.id+')');const x=el('a',null,'✕');
+   x.onclick=async()=>{if(confirm(m.name+' কে গ্রুপ থেকে সরাবেন?')){await api('/groups/'+gnum+'/members/'+m.id,'DELETE');openChat(id)}};
+   c.append(x);mb.append(c)}
+  V.append(mb)}
+ const first=id.startsWith('dm:')?id.split(':')[1]:null;
+ const box=el('div','mbox');
+ if(!d.messages.length)box.append(el('p','sub','কোনো মেসেজ নেই'));
+ for(const m of d.messages){const b=el('div','m'+(first&&m.sender===first?' r':''));
+  b.append(el('small','who',m.name+' · '+F(m.ts)),el('div',null,m.body));
+  const x=el('a','del','🗑');x.title='মেসেজ মুছুন';
+  x.onclick=async()=>{if(confirm('এই মেসেজটি মুছবেন?')){await api('/messages/'+m.id,'DELETE');openChat(id)}};
+  b.append(x);box.append(b)}
+ V.append(box);box.scrollTop=box.scrollHeight}
+
+if(tok)enter();
+</script>
+</body>
+</html>

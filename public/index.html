@@ -1,1 +1,249 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>চ্যাট</title>
+<style>
+:root{--hd:#008069;--bg:#efeae2;--side:#fff;--panel:#f0f2f5;--text:#111b21;--sub:#667781;--out:#d9fdd3;--in:#fff;--line:#e9edef;--accent:#00a884;--tick:#53bdeb}
+[data-theme=dark]{--hd:#202c33;--bg:#0b141a;--side:#111b21;--panel:#202c33;--text:#e9edef;--sub:#8696a0;--out:#005c4b;--in:#202c33;--line:#222d34}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{font-family:system-ui,"Noto Sans Bengali","Kalpurush",sans-serif;background:var(--panel);color:var(--text)}
+button{border:0;background:none;color:inherit;font-size:20px;cursor:pointer;padding:6px 8px;border-radius:50%;line-height:1}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent)}
+header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;min-height:58px;padding-top:max(10px,env(safe-area-inset-top))}
+header span{margin-left:auto;display:flex;gap:2px}
+#auth{display:grid;place-items:center;height:100dvh}
+.card{background:var(--side);padding:28px;border-radius:12px;width:min(360px,92vw);display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 20px #0002}
+.card h1{font-size:24px;text-align:center}
+input{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--text)}
+.card #go{background:var(--accent);color:#fff;border-radius:8px;font-size:16px;padding:11px}
+#err,#de{color:#e53935;font-size:13px;min-height:1.2em}
+#sw{color:var(--accent);text-align:center;cursor:pointer;font-size:14px}
+#app{display:flex;height:100dvh;max-width:1500px;margin:auto;background:var(--side)}
+#side{width:380px;border-right:1px solid var(--line);display:flex;flex-direction:column;flex-shrink:0}
+#list{overflow:auto;flex:1}
+.hint{padding:24px;color:var(--sub);text-align:center}
+.row{display:flex;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.row:hover,.row.on{background:var(--panel)}
+.av{width:42px;height:42px;border-radius:50%;background:#6a7175;color:#fff;display:grid;place-items:center;font-size:18px;position:relative;flex-shrink:0}
+.av.online::after{content:"";position:absolute;right:0;bottom:0;width:11px;height:11px;border-radius:50%;background:#25d366;border:2px solid var(--side)}
+.mid{flex:1;min-width:0;display:flex;flex-direction:column}
+.mid small,.rt small{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mid small.green{color:var(--accent)}
+.rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.badge{background:var(--accent);color:#fff;border-radius:11px;font-size:12px;min-width:20px;text-align:center;padding:2px 6px}
+#main{flex:1;display:flex;flex-direction:column;background:var(--bg);min-width:0}
+#empty{margin:auto;color:var(--sub)}
+#chat{display:flex;flex-direction:column;height:100%}
+#chat header small{display:block;font-size:12px;opacity:.85}
+#back{display:none}
+#msgs{flex:1;overflow:auto;padding:12px 7%;display:flex;flex-direction:column;gap:4px}
+.msg{max-width:75%;padding:6px 9px;border-radius:8px;background:var(--in);box-shadow:0 1px 1px #0002;word-break:break-word;white-space:pre-wrap;align-self:flex-start}
+.msg.out{align-self:flex-end;background:var(--out)}
+.who{font-size:12px;color:var(--accent);font-weight:600}
+.meta{font-size:11px;color:var(--sub);float:right;margin:6px 0 -2px 10px}
+.tick.seen{color:var(--tick)}
+.day{align-self:center;background:var(--in);color:var(--sub);font-size:12px;padding:3px 10px;border-radius:8px;margin:8px 0}
+footer{display:flex;gap:8px;padding:8px 10px;background:var(--panel);align-items:flex-end;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+textarea{flex:1;resize:none;border:0;border-radius:20px;padding:10px 14px;font:inherit;background:var(--side);color:var(--text);max-height:120px}
+#send{background:var(--accent);color:#fff;width:42px;height:42px}
+dialog{border:0;border-radius:12px;padding:22px;width:min(380px,92vw);background:var(--side);color:var(--text);margin:auto}
+dialog::backdrop{background:#0008}
+dialog .card{box-shadow:none;padding:0;width:auto}
+.btns{display:flex;gap:8px;justify-content:flex-end}
+.btns button{font-size:15px;border-radius:8px;padding:8px 16px}
+#dok{background:var(--accent);color:#fff}
+@media(max-width:700px){
+ #side{width:100%}#main{display:none}
+ #app.in #side{display:none}#app.in #main{display:flex}
+ #back{display:inline-block}#msgs{padding:12px 10px}
+}
+</style>
+</head>
+<body>
+<div id="auth" hidden>
+ <div class="card">
+  <h1>💬 চ্যাট</h1>
+  <input id="id" inputmode="numeric" maxlength="11" placeholder="১১ সংখ্যার নাম্বার" autocomplete="username">
+  <input id="nm" placeholder="আপনার নাম" hidden>
+  <input id="pw" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর)" autocomplete="current-password">
+  <small style="color:var(--sub)">⚠ মেসেজ এনক্রিপ্টেড নয়; অ্যাডমিন চ্যাট দেখতে ও নিয়ন্ত্রণ করতে পারেন।</small>
+  <div id="err"></div>
+  <button id="go">লগইন</button>
+  <a id="sw" tabindex="0">নতুন অ্যাকাউন্ট খুলুন</a>
+ </div>
+</div>
 
+<div id="app" hidden>
+ <aside id="side">
+  <header><b id="meName"></b>
+   <span>
+    <button id="bNew" title="নতুন চ্যাট">➕</button>
+    <button id="bGrp" title="নতুন গ্রুপ">👥</button>
+    <button id="bTheme" title="ডার্ক মোড">🌓</button>
+    <button id="bOut" title="লগআউট">⏻</button>
+   </span>
+  </header>
+  <div id="list"></div>
+ </aside>
+ <main id="main">
+  <div id="empty">কথা বলতে একটি চ্যাট বেছে নিন</div>
+  <section id="chat" hidden>
+   <header>
+    <button id="back" title="ফিরে যান">←</button>
+    <div class="av" id="cav"></div>
+    <div><b id="ct"></b><small id="cs"></small></div>
+   </header>
+   <div id="msgs"></div>
+   <footer>
+    <textarea id="inp" rows="1" placeholder="মেসেজ লিখুন"></textarea>
+    <button id="send" title="পাঠান">➤</button>
+   </footer>
+  </section>
+ </main>
+</div>
+
+<dialog id="dlg">
+ <div class="card">
+  <b id="dt"></b>
+  <input id="da">
+  <input id="db">
+  <div id="de"></div>
+  <div class="btns"><button id="dcancel">বাতিল</button><button id="dok">ঠিক আছে</button></div>
+ </div>
+</dialog>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const bn=s=>s.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
+const T=ts=>new Date(ts).toLocaleTimeString('bn-BD',{hour:'numeric',minute:'2-digit'});
+const D=ts=>new Date(ts).toLocaleDateString('bn-BD',{day:'numeric',month:'short',year:'numeric'});
+let token=localStorage.getItem('token'),mode='login',me,sock,chats=[],cur=null,msgs={},peerRead={},pres={},typing={},stopT,lastT=0;
+
+/* theme */
+document.documentElement.dataset.theme=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+$('#bTheme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;localStorage.setItem('theme',t)};
+
+/* auth */
+$('#sw').onclick=()=>{mode=mode==='login'?'register':'login';const l=mode==='login';
+ $('#nm').hidden=l;$('#go').textContent=l?'লগইন':'অ্যাকাউন্ট খুলুন';
+ $('#sw').textContent=l?'নতুন অ্যাকাউন্ট খুলুন':'অ্যাকাউন্ট আছে? লগইন করুন';$('#err').textContent=''};
+$('#go').onclick=async()=>{
+ const body={id:bn($('#id').value.trim()),password:$('#pw').value};
+ if(mode==='register')body.name=$('#nm').value.trim();
+ try{const r=await fetch('/api/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();if(!r.ok){$('#err').textContent=d.error;return}
+  token=d.token;localStorage.setItem('token',token);start()}catch{$('#err').textContent='ইন্টারনেট সংযোগ চেক করুন'}};
+$('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
+const logout=()=>{localStorage.removeItem('token');location.reload()};
+$('#bOut').onclick=logout;
+
+/* list */
+const typingText=c=>{const n=Object.values(typing[c.id]||{}).map(o=>o.name);return n.length?(c.type==='group'?n[0]+' ':'')+'টাইপ করছে...':''};
+function renderList(){const L=$('#list');L.replaceChildren();
+ if(!chats.length){L.append(el('p','hint','এখনো কোনো চ্যাট নেই। ➕ চেপে নাম্বার দিয়ে চ্যাট শুরু করুন।'));return}
+ for(const c of chats){const r=el('div','row'+(cur&&cur.id===c.id?' on':''));
+  const av=el('div','av',c.type==='group'?'👥':(c.title[0]||'?'));
+  if(c.type==='dm'&&pres[c.peer]&&pres[c.peer].online)av.classList.add('online');
+  const mid=el('div','mid');mid.append(el('b',null,c.title));
+  const t=typingText(c);
+  mid.append(el('small',t?'green':null,t||(c.last?(c.last.sender===me.id?'আপনি: ':'')+c.last.body:'')));
+  const rt=el('div','rt');rt.append(el('small',null,c.last?T(c.last.ts):''));
+  if(c.unread)rt.append(el('span','badge',c.unread));
+  r.append(av,mid,rt);r.onclick=()=>openChat(c.id);L.append(r)}}
+
+/* chat pane */
+function head(){if(!cur)return;let s='';const t=typingText(cur);
+ if(t)s=t;else if(cur.type==='group')s='গ্রুপ চ্যাট';
+ else{const p=pres[cur.peer];s=p?(p.online?'অনলাইন':(p.lastSeen?'সর্বশেষ দেখা: '+D(p.lastSeen)+', '+T(p.lastSeen):'')):''}
+ $('#cs').textContent=s}
+const seen=m=>cur.type==='dm'&&m.id<=(peerRead[cur.id]||0);
+function renderMsgs(){const box=$('#msgs');box.replaceChildren();let ld='';
+ for(const m of msgs[cur.id]||[]){const d=new Date(m.ts).toDateString();
+  if(d!==ld){ld=d;box.append(el('div','day',D(m.ts)))}
+  const mine=m.sender===me.id,b=el('div','msg '+(mine?'out':'in'));
+  if(!mine&&cur.type==='group')b.append(el('div','who',m.senderName));
+  b.append(el('span',null,m.body));
+  const mt=el('span','meta',T(m.ts)+' ');
+  if(mine)mt.append(el('span','tick'+(seen(m)?' seen':''),(cur.type==='dm'&&m.status>=1)||seen(m)?'✓✓':'✓'));
+  b.append(mt);box.append(b)}
+ box.scrollTop=box.scrollHeight}
+function markRead(){if(!cur||document.hidden)return;sock.emit('read',{chatId:cur.id});if(cur.unread){cur.unread=0;renderList()}}
+function openChat(id){cur=chats.find(c=>c.id===id);if(!cur)return;
+ $('#app').classList.add('in');$('#empty').hidden=true;$('#chat').hidden=false;
+ $('#ct').textContent=cur.title;$('#cav').textContent=cur.type==='group'?'👥':cur.title[0];
+ head();renderList();$('#msgs').replaceChildren();
+ if(cur.type==='dm')sock.emit('get_presence',{ids:[cur.peer]},p=>{Object.assign(pres,p);head();renderList()});
+ sock.emit('history',{chatId:id},d=>{if(!d||d.error||!cur||cur.id!==id)return;
+  msgs[id]=d.messages;peerRead[id]=d.peerRead;renderMsgs();markRead()});
+ if(innerWidth>700)$('#inp').focus()}
+$('#back').onclick=()=>{$('#app').classList.remove('in');cur=null;$('#chat').hidden=true;$('#empty').hidden=false;renderList()};
+document.addEventListener('visibilitychange',markRead);
+
+/* composer */
+const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,120)+'px'};
+function stopTyping(){clearTimeout(stopT);if(lastT&&cur)sock.emit('typing',{chatId:cur.id,on:false});lastT=0}
+function send(){const v=$('#inp').value.trim();if(!v||!cur)return;
+ sock.emit('send',{chatId:cur.id,body:v});$('#inp').value='';grow();stopTyping()}
+$('#send').onclick=send;
+$('#inp').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&innerWidth>700){e.preventDefault();send()}};
+$('#inp').oninput=()=>{grow();if(!cur)return;
+ if(Date.now()-lastT>2500){lastT=Date.now();sock.emit('typing',{chatId:cur.id,on:true})}
+ clearTimeout(stopT);stopT=setTimeout(stopTyping,2000)};
+
+/* dialogs */
+function ask(title,ph1,ph2,ok){$('#dt').textContent=title;
+ const a=$('#da'),b=$('#db');a.value=b.value='';a.placeholder=ph1;b.hidden=!ph2;if(ph2)b.placeholder=ph2;
+ $('#de').textContent='';$('#dlg').showModal();a.focus();
+ $('#dok').onclick=async()=>{const r=await ok(a.value.trim(),b.value.trim());if(r)$('#de').textContent=r;else $('#dlg').close()}}
+$('#dcancel').onclick=()=>$('#dlg').close();
+$('#bNew').onclick=()=>ask('নতুন চ্যাট','১১ সংখ্যার নাম্বার',null,a=>new Promise(res=>
+ sock.emit('find_user',{id:bn(a)},r=>{if(r.error)return res(r.error);
+  const cid='dm:'+[me.id,r.user.id].sort().join(':');
+  if(!chats.some(c=>c.id===cid))chats.unshift({id:cid,type:'dm',peer:r.user.id,title:r.user.name,last:null,unread:0});
+  openChat(cid);res('')})));
+$('#bGrp').onclick=()=>ask('নতুন গ্রুপ','গ্রুপের নাম','সদস্যদের নাম্বার (কমা বা স্পেস দিয়ে আলাদা করুন)',(a,b)=>new Promise(res=>
+ sock.emit('create_group',{name:a,members:bn(b).split(/[\s,]+/).filter(Boolean)},r=>{if(r.error)return res(r.error);
+  chats.unshift(r.chat);openChat(r.chat.id);res('')})));
+
+/* socket */
+function start(){
+ sock=io({auth:{token}});
+ sock.on('connect_error',e=>{if(e.message==='auth')logout()});
+ sock.on('init',d=>{me=d.me;chats=d.chats;$('#auth').hidden=true;$('#app').hidden=false;$('#meName').textContent=me.name;
+  if(cur&&!chats.some(c=>c.id===cur.id))chats.unshift(cur);
+  renderList();
+  const ids=chats.filter(c=>c.type==='dm').map(c=>c.peer);
+  if(ids.length)sock.emit('get_presence',{ids},p=>{Object.assign(pres,p);renderList();head()});
+  if(cur)openChat(cur.id)});
+ sock.on('message',m=>{
+  let c=chats.find(x=>x.id===m.chatId);
+  if(!c){c=m.chat;c.unread=0;chats.push(c);
+   if(c.type==='dm')sock.emit('get_presence',{ids:[c.peer]},p=>{Object.assign(pres,p);renderList()})}
+  c.last={body:m.body,ts:m.ts,sender:m.sender};
+  if(typing[c.id]&&typing[c.id][m.sender]){clearTimeout(typing[c.id][m.sender].t);delete typing[c.id][m.sender]}
+  if(cur&&cur.id===c.id){const a=msgs[c.id]=msgs[c.id]||[];if(!a.some(x=>x.id===m.id))a.push(m);
+   renderMsgs();if(m.sender!==me.id)markRead()}
+  else if(m.sender!==me.id)c.unread++;
+  chats.sort((a,b)=>((b.last&&b.last.ts)||0)-((a.last&&a.last.ts)||0));renderList();head()});
+ sock.on('delivered',({chatId,ids})=>{(msgs[chatId]||[]).forEach(m=>{if(ids.includes(m.id))m.status=1});if(cur&&cur.id===chatId)renderMsgs()});
+ sock.on('read_receipt',({chatId,upTo})=>{peerRead[chatId]=upTo;if(cur&&cur.id===chatId)renderMsgs()});
+ sock.on('presence',p=>{pres[p.id]={online:p.online,lastSeen:p.lastSeen||(pres[p.id]&&pres[p.id].lastSeen)};renderList();head()});
+ sock.on('typing',t=>{const o=typing[t.chatId]=typing[t.chatId]||{};
+  if(o[t.userId])clearTimeout(o[t.userId].t);
+  if(t.on)o[t.userId]={name:t.name,t:setTimeout(()=>{delete o[t.userId];renderList();head()},4000)};else delete o[t.userId];
+  renderList();head()});
+ sock.on('chat_added',c=>{if(!chats.some(x=>x.id===c.id)){chats.unshift(c);renderList()}});
+ sock.on('chat_deleted',({chatId})=>{chats=chats.filter(c=>c.id!==chatId);delete msgs[chatId];if(cur&&cur.id===chatId)$('#back').click();renderList()});
+ sock.on('message_deleted',({chatId,id})=>{if(msgs[chatId])msgs[chatId]=msgs[chatId].filter(m=>m.id!==id);if(cur&&cur.id===chatId)renderMsgs()});
+ sock.on('chat_renamed',({chatId,title})=>{const c=chats.find(x=>x.id===chatId);if(c){c.title=title;if(cur&&cur.id===chatId)$('#ct').textContent=title;renderList()}});
+}
+if(token)start();else $('#auth').hidden=false;
+</script>
+</body>
+</html>
