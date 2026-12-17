@@ -1,0 +1,13 @@
+{
+  "name": "bd-chat",
+  "version": "1.0.0",
+  "description": "WhatsApp-style realtime text chat (Node + Socket.IO + Turso)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
