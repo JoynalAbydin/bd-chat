@@ -188,6 +188,8 @@ async function openChat(id,quiet){
  if(!d.messages.length)box.append(el('p','sub','কোনো মেসেজ নেই'));
  for(const m of d.messages){const b=el('div','m'+(first&&m.sender===first?' r':''));
   b.append(el('small','who',m.name+' · '+F(m.ts)),el('div',null,m.body));
+  if(m.file&&!m.file.gone){const o=el('button',null,'খুলুন / ডাউনলোড');o.onclick=async()=>{const r=await fetch('/api/file/'+m.file.id,{headers:{Authorization:'Bearer '+tok}});if(!r.ok)return alert('ফাইলের মেয়াদ শেষ');window.open(URL.createObjectURL(await r.blob()),'_blank')};b.append(o)}
+  else if(m.file)b.append(el('small',null,'(ফাইলের মেয়াদ শেষ)'));
   const x=el('a','del','🗑');x.title='মেসেজ মুছুন';
   x.onclick=async()=>{if(confirm('এই মেসেজটি মুছবেন?')){await api('/messages/'+m.id,'DELETE');openChat(id)}};
   b.append(x);box.append(b)}

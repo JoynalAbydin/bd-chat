@@ -46,6 +46,9 @@ input{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;b
 .who{font-size:12px;color:var(--accent);font-weight:600}
 .meta{font-size:11px;color:var(--sub);float:right;margin:6px 0 -2px 10px}
 .tick.seen{color:var(--tick)}
+.pic{display:block;max-width:240px;max-height:300px;width:100%;border-radius:6px;cursor:zoom-in;background:var(--panel);min-height:60px;object-fit:cover}
+.pdf{display:block;background:var(--panel);border-radius:8px;padding:10px 12px;font-size:14px;text-align:left;word-break:break-all}
+.file .exp{display:block;color:var(--sub);font-size:11px;margin-top:3px}.file .gone{color:var(--sub);font-size:13px;font-style:italic}
 .day{align-self:center;background:var(--in);color:var(--sub);font-size:12px;padding:3px 10px;border-radius:8px;margin:8px 0}
 footer{display:flex;gap:8px;padding:8px 10px;background:var(--panel);align-items:flex-end;padding-bottom:max(8px,env(safe-area-inset-bottom))}
 textarea{flex:1;resize:none;border:0;border-radius:20px;padding:10px 14px;font:inherit;background:var(--side);color:var(--text);max-height:120px}
@@ -70,7 +73,7 @@ dialog .card{box-shadow:none;padding:0;width:auto}
   <input id="id" inputmode="numeric" maxlength="11" placeholder="১১ সংখ্যার নাম্বার" autocomplete="username">
   <input id="nm" placeholder="আপনার নাম" hidden>
   <input id="pw" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর)" autocomplete="current-password">
-  <small style="color:var(--sub)"> Pl, Remember your pass, Otherwise You will lose your access. </small>
+  <small style="color:var(--sub)">⚠ মেসেজ এনক্রিপ্টেড নয়; অ্যাডমিন চ্যাট দেখতে ও নিয়ন্ত্রণ করতে পারেন।</small>
   <div id="err"></div>
   <button id="go">লগইন</button>
   <a id="sw" tabindex="0">নতুন অ্যাকাউন্ট খুলুন</a>
@@ -99,6 +102,8 @@ dialog .card{box-shadow:none;padding:0;width:auto}
    </header>
    <div id="msgs"></div>
    <footer>
+    <button id="att" title="ছবি / PDF পাঠান">📎</button>
+    <input type="file" id="fin" accept="image/*,application/pdf" hidden>
     <textarea id="inp" rows="1" placeholder="মেসেজ লিখুন"></textarea>
     <button id="send" title="পাঠান">➤</button>
    </footer>
@@ -168,7 +173,7 @@ function renderMsgs(){const box=$('#msgs');box.replaceChildren();let ld='';
   if(d!==ld){ld=d;box.append(el('div','day',D(m.ts)))}
   const mine=m.sender===me.id,b=el('div','msg '+(mine?'out':'in'));
   if(!mine&&cur.type==='group')b.append(el('div','who',m.senderName));
-  b.append(el('span',null,m.body));
+  if(m.file)b.append(fileEl(m));else b.append(el('span',null,m.body));
   const mt=el('span','meta',T(m.ts)+' ');
   if(mine)mt.append(el('span','tick'+(seen(m)?' seen':''),(cur.type==='dm'&&m.status>=1)||seen(m)?'✓✓':'✓'));
   b.append(mt);box.append(b)}
@@ -184,6 +189,39 @@ function openChat(id){cur=chats.find(c=>c.id===id);if(!cur)return;
  if(innerWidth>700)$('#inp').focus()}
 $('#back').onclick=()=>{$('#app').classList.remove('in');cur=null;$('#chat').hidden=true;$('#empty').hidden=false;renderList()};
 document.addEventListener('visibilitychange',markRead);
+
+/* ফাইল (ছবি/PDF) */
+const blobs=new Map();
+const fsize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+function fileUrl(f){if(!blobs.has(f.id)){const p=fetch('/api/file/'+f.id,{headers:{Authorization:'Bearer '+token}})
+  .then(r=>{if(!r.ok)throw 0;return r.blob()}).then(b=>URL.createObjectURL(b));blobs.set(f.id,p);p.catch(()=>blobs.delete(f.id))}return blobs.get(f.id)}
+function fileEl(m){const f=m.file,w=el('div','file'),img=f.mime.startsWith('image/');
+ if(f.gone){w.append(el('div','gone',(img?'🖼 ছবির':'📄 '+f.name+' এর')+' মেয়াদ শেষ (২৪ ঘণ্টা পার হয়েছে)'));return w}
+ if(img){const i=el('img','pic');i.alt=f.name;
+  i.onload=()=>{const b=$('#msgs');b.scrollTop=b.scrollHeight};
+  fileUrl(f).then(u=>{i.src=u}).catch(()=>w.replaceChildren(el('div','gone','🖼 ছবির মেয়াদ শেষ')));
+  i.onclick=()=>fileUrl(f).then(u=>window.open(u,'_blank'));w.append(i)}
+ else{const b=el('button','pdf','📄 '+f.name+' · '+fsize(f.size)+' ⬇');
+  b.onclick=async()=>{try{const u=await fileUrl(f);const a=el('a');a.href=u;a.download=f.name;document.body.append(a);a.click();a.remove()}
+   catch{b.textContent='📄 ফাইলের মেয়াদ শেষ';b.disabled=true}};w.append(b)}
+ w.append(el('small','exp','২৪ ঘণ্টা পর মুছে যাবে'));return w}
+function shrink(file){return new Promise((res,rej)=>{const i=new Image(),u=URL.createObjectURL(file);
+ i.onload=()=>{URL.revokeObjectURL(u);const k=Math.min(1,1600/Math.max(i.width,i.height));const c=document.createElement('canvas');
+  c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  x.drawImage(i,0,0,c.width,c.height);c.toBlob(b=>b?res(b):rej(),'image/jpeg',.8)};i.onerror=rej;i.src=u})}
+$('#att').onclick=()=>{if(cur)$('#fin').click()};
+$('#fin').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
+ let blob=f,type=f.type,name=f.name;
+ if(type==='application/pdf'){if(f.size>5242880)return alert('PDF সর্বোচ্চ ৫ MB হতে পারবে')}
+ else if(type==='image/gif'){if(f.size>5242880)return alert('ছবি সর্বোচ্চ ৫ MB হতে পারবে')}
+ else if(type.startsWith('image/')){try{blob=await shrink(f);type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}catch{if(f.size>5242880)return alert('ছবিটি বেশি বড়')}}
+ else return alert('শুধু ছবি ও PDF পাঠানো যাবে');
+ $('#cs').textContent='ফাইল পাঠানো হচ্ছে...';
+ try{const r=await fetch('/api/upload?chatId='+encodeURIComponent(cur.id)+'&type='+encodeURIComponent(type)+'&name='+encodeURIComponent(name),
+   {method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream'},body:blob});
+  if(!r.ok){const d=await r.json().catch(()=>({}));alert(d.error||'ফাইল পাঠানো যায়নি')}}
+ catch{alert('ইন্টারনেট সংযোগ চেক করুন')}
+ head()};
 
 /* composer */
 const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,120)+'px'};

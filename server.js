@@ -131,9 +131,11 @@ io.on('connection', s => {
   on('history', async ({ chatId }, cb) => {
     if (!(await can(chatId, uid))) return cb({ error: 1 });
     const messages = (await q(
-      `SELECT m.id,m.sender,u.name senderName,m.body,m.ts,m.status FROM messages m JOIN users u ON u.id=m.sender
+      `SELECT m.id,m.sender,u.name senderName,m.body,m.ts,m.status,m.file_id,m.file_name,m.file_mime,m.file_size,f.expires fexp
+       FROM messages m JOIN users u ON u.id=m.sender LEFT JOIN files f ON f.id=m.file_id
        WHERE m.chat_id=? ORDER BY m.id DESC LIMIT 100`, [chatId])).rows
-      .reverse().map(r => ({ id: Number(r.id), chatId, sender: r.sender, senderName: r.senderName, body: r.body, ts: Number(r.ts), status: Number(r.status) }));
+      .reverse().map(r => ({ id: Number(r.id), chatId, sender: r.sender, senderName: r.senderName, body: r.body, ts: Number(r.ts), status: Number(r.status),
+        file: r.file_id ? { id: r.file_id, name: r.file_name, mime: r.file_mime, size: Number(r.file_size), gone: !r.fexp || Number(r.fexp) < Date.now() } : null }));
     let peerRead = 0;
     if (chatId.startsWith('dm:')) {
       const peer = chatId.split(':').slice(1).find(x => x !== uid);
@@ -146,13 +148,7 @@ io.on('connection', s => {
   on('send', async ({ chatId, body }, cb) => {
     body = String(body || '').trim().slice(0, 2000);
     if (!body || !(await can(chatId, uid))) return cb({ error: 1 });
-    const rec = await members(chatId), ts = Date.now();
-    const status = chatId.startsWith('dm:') && rec.some(r => r !== uid && online.has(r)) ? 1 : 0;
-    const res = await q('INSERT INTO messages(chat_id,sender,body,ts,status) VALUES(?,?,?,?,?)', [chatId, uid, body, ts, status]);
-    const msg = { id: Number(res.lastInsertRowid), chatId, sender: uid, senderName: s.data.name, body, ts, status };
-    let sm;
-    for (const r of rec) { const m = await meta(chatId, r); if (r === uid) sm = m; io.to('u:' + r).emit('message', { ...msg, chat: m }); }
-    io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? s.data.name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
+    await postMessage(uid, s.data.name, chatId, body, null);
     cb({ ok: 1 });
   });
 
@@ -231,6 +227,73 @@ io.on('connection', s => {
   })();
 });
 
+/* ---------- মেসেজ পাঠানো (টেক্সট ও ফাইল দুটোর জন্য) ---------- */
+async function postMessage(uid, name, chatId, body, file) {
+  const rec = await members(chatId), ts = Date.now();
+  const status = chatId.startsWith('dm:') && rec.some(r => r !== uid && online.has(r)) ? 1 : 0;
+  const res = await q('INSERT INTO messages(chat_id,sender,body,ts,status,file_id,file_name,file_mime,file_size) VALUES(?,?,?,?,?,?,?,?,?)',
+    [chatId, uid, body, ts, status, file ? file.id : null, file ? file.name : null, file ? file.mime : null, file ? file.size : null]);
+  const msg = { id: Number(res.lastInsertRowid), chatId, sender: uid, senderName: name, body, ts, status,
+    file: file ? { id: file.id, name: file.name, mime: file.mime, size: file.size } : null };
+  let sm;
+  for (const r of rec) { const m = await meta(chatId, r); if (r === uid) sm = m; io.to('u:' + r).emit('message', { ...msg, chat: m }); }
+  io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
+  return msg;
+}
+
+/* ---------- ফাইল শেয়ার (ছবি ও PDF, ২৪ ঘণ্টা পর অটো-ডিলিট) ---------- */
+const FILE_TTL = 24 * 60 * 60 * 1000, MAX_FILE = 5 * 1024 * 1024, DAILY_FILES = 30;
+const sniff = (b, mime) => {
+  if (mime === 'application/pdf') return b.slice(0, 5).toString() === '%PDF-';
+  if (mime === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8;
+  if (mime === 'image/png') return b.slice(1, 4).toString() === 'PNG';
+  if (mime === 'image/gif') return b.slice(0, 3).toString() === 'GIF';
+  if (mime === 'image/webp') return b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP';
+  return false;
+};
+const bearer = req => (req.headers.authorization || '').replace('Bearer ', '');
+
+app.post('/api/upload', express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+  try {
+    const u = await authToken(bearer(req));
+    if (!u) return res.status(401).json({ error: 'আবার লগইন করুন' });
+    const chatId = String(req.query.chatId || ''), mime = String(req.query.type || '').toLowerCase();
+    if (!(await can(chatId, u.id))) return res.status(403).json({ error: 'অনুমতি নেই' });
+    if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(mime)) return res.status(400).json({ error: 'শুধু ছবি ও PDF পাঠানো যাবে' });
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'ফাইল খালি' });
+    if (buf.length > MAX_FILE) return res.status(400).json({ error: 'ফাইল সর্বোচ্চ ৫ MB হতে পারবে' });
+    if (!sniff(buf, mime)) return res.status(400).json({ error: 'ফাইলটি সঠিক ছবি/PDF নয়' });
+    const cnt = Number((await q('SELECT COUNT(*) c FROM files WHERE uploader=? AND ts>?', [u.id, Date.now() - FILE_TTL])).rows[0].c);
+    if (cnt >= DAILY_FILES && u.id !== ADMIN_ID) return res.status(429).json({ error: 'আজকের ফাইল পাঠানোর সীমা (২৪ ঘণ্টায় ৩০টি) শেষ' });
+    const name = String(req.query.name || 'file').replace(/[\\/\r\n"<>]/g, '_').slice(0, 80);
+    const id = crypto.randomBytes(12).toString('hex'), ts = Date.now();
+    await q('INSERT INTO files(id,chat_id,uploader,mime,data,ts,expires) VALUES(?,?,?,?,?,?,?)', [id, chatId, u.id, mime, new Uint8Array(buf), ts, ts + FILE_TTL]);
+    const body = mime.startsWith('image/') ? '📷 ছবি' : '📄 ' + name;
+    await postMessage(u.id, u.name, chatId, body, { id, name, mime, size: buf.length });
+    res.json({ ok: 1 });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'ফাইল পাঠানো যায়নি' }); }
+});
+
+app.get('/api/file/:id', async (req, res) => {
+  try {
+    const u = await authToken(bearer(req));
+    if (!u) return res.status(401).json({ error: 'আবার লগইন করুন' });
+    const f = (await q('SELECT chat_id,mime,data FROM files WHERE id=? AND expires>?', [req.params.id, Date.now()])).rows[0];
+    if (!f) return res.status(404).json({ error: 'ফাইলের মেয়াদ শেষ' });
+    if (u.id !== ADMIN_ID && !(await can(f.chat_id, u.id))) return res.status(403).json({ error: 'অনুমতি নেই' });
+    res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' });
+    res.send(Buffer.from(f.data));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'সমস্যা হয়েছে' }); }
+});
+
+async function cleanup() {
+  try {
+    const r = await q('DELETE FROM files WHERE expires<?', [Date.now()]);
+    if (r.rowsAffected) console.log('মেয়াদোত্তীর্ণ ফাইল মোছা হয়েছে: ' + r.rowsAffected);
+  } catch (e) { console.error('cleanup', e); }
+}
+
 /* ---------- admin ---------- */
 const admin = require('./admin')({ app, io, q, db, online, meta, members, hash, check, authToken, ADMIN_ID });
 
@@ -242,10 +305,16 @@ const admin = require('./admin')({ app, io, q, db, online, meta, members, hash, 
     `CREATE TABLE IF NOT EXISTS group_members(group_id INTEGER, user_id TEXT, PRIMARY KEY(group_id,user_id))`,
     `CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, sender TEXT NOT NULL, body TEXT NOT NULL, ts INTEGER NOT NULL, status INTEGER DEFAULT 0)`,
     `CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id,id)`,
+    `CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, chat_id TEXT, uploader TEXT, mime TEXT, data BLOB, ts INTEGER, expires INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS idx_files_exp ON files(expires)`,
     `CREATE TABLE IF NOT EXISTS reads(chat_id TEXT, user_id TEXT, last_id INTEGER, PRIMARY KEY(chat_id,user_id))`
   ], 'write');
   try { await q('ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
+  for (const c of ['file_id TEXT', 'file_name TEXT', 'file_mime TEXT', 'file_size INTEGER'])
+    try { await q('ALTER TABLE messages ADD COLUMN ' + c); } catch (e) { /* কলাম আগে থেকেই আছে */ }
   await admin.ensureAdmin();
   const port = process.env.PORT || 3000;
   server.listen(port, () => console.log('Chat running on port ' + port));
+  cleanup();
+  setInterval(cleanup, 10 * 60 * 1000); // প্রতি ১০ মিনিটে মেয়াদোত্তীর্ণ ফাইল মোছা
 })();

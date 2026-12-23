@@ -76,6 +76,7 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
     await db.batch([
       { sql: `DELETE FROM messages WHERE sender=? OR (chat_id LIKE 'dm:%' AND chat_id LIKE ?)`, args: [id, '%' + id + '%'] },
       { sql: `DELETE FROM reads WHERE user_id=? OR chat_id LIKE ?`, args: [id, 'dm:%' + id + '%'] },
+      { sql: 'DELETE FROM files WHERE uploader=?', args: [id] },
       { sql: 'DELETE FROM group_members WHERE user_id=?', args: [id] },
       { sql: 'DELETE FROM users WHERE id=?', args: [id] }
     ], 'write');
@@ -109,9 +110,11 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
   app.get(A + '/chat', guard, wrap(async (req, res) => {
     const chatId = String(req.query.id || '');
     const messages = (await q(
-      `SELECT m.id,m.sender,COALESCE(u.name,m.sender) name,m.body,m.ts FROM messages m LEFT JOIN users u ON u.id=m.sender
+      `SELECT m.id,m.sender,COALESCE(u.name,m.sender) name,m.body,m.ts,m.file_id,m.file_name,m.file_mime,m.file_size,f.expires fexp
+       FROM messages m LEFT JOIN users u ON u.id=m.sender LEFT JOIN files f ON f.id=m.file_id
        WHERE m.chat_id=? ORDER BY m.id DESC LIMIT 300`, [chatId])).rows.reverse()
-      .map(r => ({ id: num(r.id), sender: r.sender, name: r.name, body: r.body, ts: num(r.ts) }));
+      .map(r => ({ id: num(r.id), sender: r.sender, name: r.name, body: r.body, ts: num(r.ts),
+        file: r.file_id ? { id: r.file_id, name: r.file_name, mime: r.file_mime, size: num(r.file_size), gone: !r.fexp || num(r.fexp) < Date.now() } : null }));
     let group = null;
     if (/^g:\d+$/.test(chatId)) {
       const gid = chatId.slice(2);
@@ -125,6 +128,7 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
   app.delete(A + '/messages/:id', guard, wrap(async (req, res) => {
     const m = (await q('SELECT chat_id FROM messages WHERE id=?', [req.params.id])).rows[0];
     if (!m) return res.json({ ok: 1 });
+    await q('DELETE FROM files WHERE id=(SELECT file_id FROM messages WHERE id=?)', [req.params.id]);
     await q('DELETE FROM messages WHERE id=?', [req.params.id]);
     for (const u of await members(m.chat_id)) io.to('u:' + u).emit('message_deleted', { chatId: m.chat_id, id: num(req.params.id) });
     res.json({ ok: 1 });
@@ -133,6 +137,7 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
   app.delete(A + '/chat', guard, wrap(async (req, res) => {
     const chatId = String(req.query.id || '');
     const mem = await members(chatId);
+    await q('DELETE FROM files WHERE chat_id=?', [chatId]);
     await q('DELETE FROM messages WHERE chat_id=?', [chatId]);
     await q('DELETE FROM reads WHERE chat_id=?', [chatId]);
     if (/^g:\d+$/.test(chatId)) {
