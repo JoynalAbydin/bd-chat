@@ -152,6 +152,24 @@ io.on('connection', s => {
     cb({ ok: 1 });
   });
 
+  // নিজের পাঠানো মেসেজ সবার কাছ থেকে ডিলিট
+  on('delete_message', async ({ id }, cb) => {
+    const m = (await q('SELECT chat_id,sender,file_id FROM messages WHERE id=?', [Number(id) || 0])).rows[0];
+    if (!m || m.sender !== uid || !(await can(m.chat_id, uid))) return cb({ error: 'এই মেসেজ ডিলিট করা যাবে না' });
+    const chatId = m.chat_id;
+    if (m.file_id) await q('DELETE FROM files WHERE id=?', [m.file_id]);
+    await q('DELETE FROM messages WHERE id=?', [Number(id)]);
+    const l = (await q('SELECT body,ts,sender FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1', [chatId])).rows[0];
+    const last = l ? { body: l.body, ts: Number(l.ts), sender: l.sender } : null;
+    for (const r of await members(chatId)) {
+      const unread = Number((await q(
+        `SELECT COUNT(*) c FROM messages WHERE chat_id=? AND sender!=? AND id>COALESCE((SELECT last_id FROM reads WHERE chat_id=? AND user_id=?),0)`,
+        [chatId, r, chatId, r])).rows[0].c);
+      io.to('u:' + r).emit('message_deleted', { chatId, id: Number(id), last, unread });
+    }
+    cb({ ok: 1 });
+  });
+
   on('read', async ({ chatId }) => {
     if (!(await can(chatId, uid))) return;
     const mx = (await q('SELECT MAX(id) m FROM messages WHERE chat_id=?', [chatId])).rows[0].m || 0;
@@ -242,7 +260,7 @@ async function postMessage(uid, name, chatId, body, file) {
 }
 
 /* ---------- ফাইল শেয়ার (ছবি ও PDF, ২৪ ঘণ্টা পর অটো-ডিলিট) ---------- */
-const FILE_TTL = 24 * 60 * 60 * 1000, MAX_FILE = 5 * 1024 * 1024, DAILY_FILES = 30;
+const FILE_TTL = 24 * 60 * 60 * 1000, MAX_FILE = 10 * 1024 * 1024, DAILY_FILES = 30;
 const sniff = (b, mime) => {
   if (mime === 'application/pdf') return b.slice(0, 5).toString() === '%PDF-';
   if (mime === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8;
@@ -253,7 +271,7 @@ const sniff = (b, mime) => {
 };
 const bearer = req => (req.headers.authorization || '').replace('Bearer ', '');
 
-app.post('/api/upload', express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+app.post('/api/upload', express.raw({ type: () => true, limit: '11mb' }), async (req, res) => {
   try {
     const u = await authToken(bearer(req));
     if (!u) return res.status(401).json({ error: 'আবার লগইন করুন' });
@@ -262,7 +280,7 @@ app.post('/api/upload', express.raw({ type: () => true, limit: '6mb' }), async (
     if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(mime)) return res.status(400).json({ error: 'শুধু ছবি ও PDF পাঠানো যাবে' });
     const buf = req.body;
     if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'ফাইল খালি' });
-    if (buf.length > MAX_FILE) return res.status(400).json({ error: 'ফাইল সর্বোচ্চ ৫ MB হতে পারবে' });
+    if (buf.length > MAX_FILE) return res.status(400).json({ error: 'ফাইল সর্বোচ্চ ১০ MB হতে পারবে' });
     if (!sniff(buf, mime)) return res.status(400).json({ error: 'ফাইলটি সঠিক ছবি/PDF নয়' });
     const cnt = Number((await q('SELECT COUNT(*) c FROM files WHERE uploader=? AND ts>?', [u.id, Date.now() - FILE_TTL])).rows[0].c);
     if (cnt >= DAILY_FILES && u.id !== ADMIN_ID) return res.status(429).json({ error: 'আজকের ফাইল পাঠানোর সীমা (২৪ ঘণ্টায় ৩০টি) শেষ' });

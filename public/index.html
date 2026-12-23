@@ -46,6 +46,7 @@ input{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;b
 .who{font-size:12px;color:var(--accent);font-weight:600}
 .meta{font-size:11px;color:var(--sub);float:right;margin:6px 0 -2px 10px}
 .tick.seen{color:var(--tick)}
+.del{font-size:12px;padding:0 2px 0 6px;opacity:.55;vertical-align:baseline}.del:hover{opacity:1}
 .pic{display:block;max-width:240px;max-height:300px;width:100%;border-radius:6px;cursor:zoom-in;background:var(--panel);min-height:60px;object-fit:cover}
 .pdf{display:block;background:var(--panel);border-radius:8px;padding:10px 12px;font-size:14px;text-align:left;word-break:break-all}
 .file .exp{display:block;color:var(--sub);font-size:11px;margin-top:3px}.file .gone{color:var(--sub);font-size:13px;font-style:italic}
@@ -176,8 +177,11 @@ function renderMsgs(){const box=$('#msgs');box.replaceChildren();let ld='';
   if(m.file)b.append(fileEl(m));else b.append(el('span',null,m.body));
   const mt=el('span','meta',T(m.ts)+' ');
   if(mine)mt.append(el('span','tick'+(seen(m)?' seen':''),(cur.type==='dm'&&m.status>=1)||seen(m)?'✓✓':'✓'));
+  if(mine){const x=el('button','del','🗑');x.title='ডিলিট করুন';x.onclick=()=>delMsg(m.id);mt.append(x)}
   b.append(mt);box.append(b)}
  box.scrollTop=box.scrollHeight}
+function delMsg(id){if(!confirm('মেসেজটি সবার কাছ থেকে ডিলিট করবেন?'))return;
+ sock.emit('delete_message',{id},r=>{if(r&&r.error)alert(r.error)})}
 function markRead(){if(!cur||document.hidden)return;sock.emit('read',{chatId:cur.id});if(cur.unread){cur.unread=0;renderList()}}
 function openChat(id){cur=chats.find(c=>c.id===id);if(!cur)return;
  $('#app').classList.add('in');$('#empty').hidden=true;$('#chat').hidden=false;
@@ -212,9 +216,9 @@ function shrink(file){return new Promise((res,rej)=>{const i=new Image(),u=URL.c
 $('#att').onclick=()=>{if(cur)$('#fin').click()};
 $('#fin').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
  let blob=f,type=f.type,name=f.name;
- if(type==='application/pdf'){if(f.size>5242880)return alert('PDF সর্বোচ্চ ৫ MB হতে পারবে')}
- else if(type==='image/gif'){if(f.size>5242880)return alert('ছবি সর্বোচ্চ ৫ MB হতে পারবে')}
- else if(type.startsWith('image/')){try{blob=await shrink(f);type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}catch{if(f.size>5242880)return alert('ছবিটি বেশি বড়')}}
+ if(type==='application/pdf'){if(f.size>10485760)return alert('PDF সর্বোচ্চ ১০ MB হতে পারবে')}
+ else if(type==='image/gif'){if(f.size>10485760)return alert('ছবি সর্বোচ্চ ১০ MB হতে পারবে')}
+ else if(type.startsWith('image/')){try{blob=await shrink(f);type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}catch{if(f.size>10485760)return alert('ছবিটি বেশি বড়')}}
  else return alert('শুধু ছবি ও PDF পাঠানো যাবে');
  $('#cs').textContent='ফাইল পাঠানো হচ্ছে...';
  try{const r=await fetch('/api/upload?chatId='+encodeURIComponent(cur.id)+'&type='+encodeURIComponent(type)+'&name='+encodeURIComponent(name),
@@ -278,7 +282,10 @@ function start(){
   renderList();head()});
  sock.on('chat_added',c=>{if(!chats.some(x=>x.id===c.id)){chats.unshift(c);renderList()}});
  sock.on('chat_deleted',({chatId})=>{chats=chats.filter(c=>c.id!==chatId);delete msgs[chatId];if(cur&&cur.id===chatId)$('#back').click();renderList()});
- sock.on('message_deleted',({chatId,id})=>{if(msgs[chatId])msgs[chatId]=msgs[chatId].filter(m=>m.id!==id);if(cur&&cur.id===chatId)renderMsgs()});
+ sock.on('message_deleted',({chatId,id,last,unread})=>{if(msgs[chatId])msgs[chatId]=msgs[chatId].filter(m=>m.id!==id);
+  const c=chats.find(x=>x.id===chatId);
+  if(c&&last!==undefined){c.last=last;c.unread=unread;chats.sort((a,b)=>((b.last&&b.last.ts)||0)-((a.last&&a.last.ts)||0));renderList()}
+  if(cur&&cur.id===chatId){const box=$('#msgs'),top=box.scrollTop;renderMsgs();box.scrollTop=top}});
  sock.on('chat_renamed',({chatId,title})=>{const c=chats.find(x=>x.id===chatId);if(c){c.title=title;if(cur&&cur.id===chatId)$('#ct').textContent=title;renderList()}});
 }
 if(token)start();else $('#auth').hidden=false;
