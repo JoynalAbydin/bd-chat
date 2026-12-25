@@ -1,6 +1,7 @@
 const express = require('express'), http = require('http'), crypto = require('crypto'), path = require('path');
 const { Server } = require('socket.io');
 const { createClient } = require('@libsql/client');
+const QRCode = require('qrcode');
 
 const SECRET = process.env.SECRET || 'change-this-secret';
 const ADMIN_ID = process.env.ADMIN_ID || '';
@@ -11,7 +12,13 @@ const db = createClient({
 const q = (sql, args = []) => db.execute({ sql, args });
 
 const app = express();
+app.set('trust proxy', 1); // Render-এর পেছনে আসল https ও IP পেতে
 app.use(express.json());
+// সাইটের ঠিকানার QR কোড (নিজস্ব ডোমেইন থাকলে APP_URL সেট করা যায়)
+app.get('/qr.svg', async (req, res) => {
+  try { res.type('svg').send(await QRCode.toString(process.env.APP_URL || req.protocol + '://' + req.get('host'), { type: 'svg', margin: 2 })); }
+  catch (e) { console.error(e); res.sendStatus(500); }
+});
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (_, r) => r.send('ok'));
 const server = http.createServer(app);
@@ -58,10 +65,31 @@ app.post('/api/login', async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে' }); }
 });
 
+/* ---------- সাহায্যের আবেদন (লগইন ছাড়াও পাঠানো যায়) ---------- */
+const reqHits = new Map(); // IP -> গত ১ ঘণ্টার আবেদনের সময়
+app.post('/api/requests', async (req, res) => {
+  try {
+    const b = req.body || {}, t = x => String(x || '').trim();
+    const name = t(b.name).slice(0, 30), mobile = t(b.mobile), email = t(b.email).slice(0, 100), details = t(b.details).slice(0, 1000);
+    const type = ['পাসওয়ার্ড রিসেট', 'অ্যাকাউন্ট সমস্যা', 'অন্যান্য'].includes(b.type) ? b.type : 'অন্যান্য';
+    const bad = m => res.status(400).json({ error: m });
+    if (!name) return bad('নাম দিন');
+    if (!/^\d{11}$/.test(mobile)) return bad('মোবাইল নাম্বার ১১ সংখ্যার হতে হবে');
+    if (!/^[^\s@<>"?&#]+@[^\s@<>"?&#]+\.[^\s@<>"?&#]+$/.test(email)) return bad('সঠিক ইমেইল দিন');
+    const hits = (reqHits.get(req.ip) || []).filter(x => x > Date.now() - 36e5);
+    const pending = Number((await q('SELECT COUNT(*) c FROM requests WHERE mobile=? AND done=0', [mobile])).rows[0].c);
+    if (hits.length >= 5 || pending >= 3) return res.status(429).json({ error: 'আপনার আবেদন আগেই জমা আছে, অনুগ্রহ করে অপেক্ষা করুন' });
+    reqHits.set(req.ip, [...hits, Date.now()]);
+    await q('INSERT INTO requests(name,mobile,email,type,details,ts,done) VALUES(?,?,?,?,?,?,0)', [name, mobile, email, type, details, Date.now()]);
+    res.json({ ok: 1 });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে' }); }
+});
+
 /* ---------- chat helpers ---------- */
 // DM chat id: "dm:<smallerNumber>:<largerNumber>"   Group chat id: "g:<id>"
 async function can(chatId, uid) {
   if (typeof chatId !== 'string') return false;
+  if (chatId === 'notes:' + uid) return true;
   if (chatId.startsWith('dm:')) {
     const ids = chatId.split(':').slice(1);
     if (ids.length !== 2 || !ids.includes(uid) || !(ids[0] < ids[1])) return false;
@@ -72,10 +100,12 @@ async function can(chatId, uid) {
   return false;
 }
 async function members(chatId) {
+  if (chatId.startsWith('notes:')) return [chatId.slice(6)];
   if (chatId.startsWith('dm:')) return chatId.split(':').slice(1);
   return (await q('SELECT user_id FROM group_members WHERE group_id=?', [chatId.slice(2)])).rows.map(r => r.user_id);
 }
 async function meta(chatId, uid) {
+  if (chatId.startsWith('notes:')) return { id: chatId, type: 'notes', title: 'Notes' };
   if (chatId.startsWith('dm:')) {
     const peer = chatId.split(':').slice(1).find(x => x !== uid);
     const p = (await q('SELECT name FROM users WHERE id=?', [peer])).rows[0];
@@ -85,7 +115,7 @@ async function meta(chatId, uid) {
   return { id: chatId, type: 'group', title: g ? g.name : '?' };
 }
 async function chatList(uid) {
-  const ids = new Set();
+  const ids = new Set(['notes:' + uid]);
   (await q(`SELECT DISTINCT chat_id FROM messages WHERE chat_id LIKE 'dm:%' AND chat_id LIKE ?`, ['%' + uid + '%']))
     .rows.forEach(r => ids.add(r.chat_id));
   (await q('SELECT group_id FROM group_members WHERE user_id=?', [uid])).rows.forEach(r => ids.add('g:' + r.group_id));
@@ -168,6 +198,18 @@ io.on('connection', s => {
       io.to('u:' + r).emit('message_deleted', { chatId, id: Number(id), last, unread });
     }
     cb({ ok: 1 });
+  });
+
+  on('change_password', async ({ old, password }, cb) => {
+    if (uid === ADMIN_ID) return cb({ error: 'অ্যাডমিনের পাসওয়ার্ড Render-এর ADMIN_PASSWORD থেকে বদলান' });
+    password = String(password || '');
+    if (password.length < 4) return cb({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষর হতে হবে' });
+    const u = (await q('SELECT pass FROM users WHERE id=?', [uid])).rows[0];
+    if (!u || !check(String(old || ''), u.pass)) return cb({ error: 'বর্তমান পাসওয়ার্ড ভুল' });
+    const ph = hash(password);
+    await q('UPDATE users SET pass=? WHERE id=?', [ph, uid]);
+    s.to('u:' + uid).disconnectSockets(true); // অন্য ডিভাইস থেকে লগআউট
+    cb({ token: sign(uid, ph) });
   });
 
   on('read', async ({ chatId }) => {
@@ -255,7 +297,7 @@ async function postMessage(uid, name, chatId, body, file) {
     file: file ? { id: file.id, name: file.name, mime: file.mime, size: file.size } : null };
   let sm;
   for (const r of rec) { const m = await meta(chatId, r); if (r === uid) sm = m; io.to('u:' + r).emit('message', { ...msg, chat: m }); }
-  io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
+  if (!chatId.startsWith('notes:')) io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
   return msg;
 }
 
@@ -325,6 +367,7 @@ const admin = require('./admin')({ app, io, q, db, online, meta, members, hash, 
     `CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id,id)`,
     `CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY, chat_id TEXT, uploader TEXT, mime TEXT, data BLOB, ts INTEGER, expires INTEGER)`,
     `CREATE INDEX IF NOT EXISTS idx_files_exp ON files(expires)`,
+    `CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, mobile TEXT, email TEXT, type TEXT, details TEXT, ts INTEGER, done INTEGER DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS reads(chat_id TEXT, user_id TEXT, last_id INTEGER, PRIMARY KEY(chat_id,user_id))`
   ], 'write');
   try { await q('ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
