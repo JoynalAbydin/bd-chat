@@ -87,7 +87,7 @@ th{color:var(--sub);font-weight:600;font-size:13px}
   <section id="reqs" hidden>
    <p class="sub" style="margin-bottom:10px">⚠ পাসওয়ার্ড রিসেটের আগে আবেদনকারীই অ্যাকাউন্টের মালিক কি না নিশ্চিত হোন।</p>
    <div class="tw"><table>
-    <thead><tr><th>সময়</th><th>নাম</th><th>মোবাইল</th><th>ইমেইল</th><th>ধরন</th><th>বিবরণ</th><th>কাজ</th></tr></thead>
+    <thead><tr><th>সময়</th><th>কোথা থেকে</th><th>নাম</th><th>মোবাইল</th><th>ইমেইল</th><th>ধরন</th><th>বিবরণ</th><th>কাজ</th></tr></thead>
     <tbody id="rtb"></tbody>
    </table></div>
   </section>
@@ -164,10 +164,10 @@ $('#usb').onclick=loadUsers;$('#us').onkeydown=e=>{if(e.key==='Enter')loadUsers(
 /* আবেদন */
 async function loadReqs(){
  const list=await api('/requests'),tb=$('#rtb');tb.replaceChildren();
- if(!list.length){const tr=el('tr'),td=el('td','sub','কোনো আবেদন নেই');td.colSpan=7;tr.append(td);tb.append(tr)}
+ if(!list.length){const tr=el('tr'),td=el('td','sub','কোনো আবেদন নেই');td.colSpan=8;tr.append(td);tb.append(tr)}
  for(const r of list){const tr=el('tr');
-  [F(r.ts),r.name,r.mobile].forEach(x=>tr.append(el('td',null,x)));
-  const em=el('td'),link=el('a',null,r.email);link.href='mailto:'+r.email+'?subject='+encodeURIComponent('bd Chat: '+r.type);em.append(link);
+  [F(r.ts),r.source,r.name,r.mobile||'—'].forEach(x=>tr.append(el('td',null,x)));
+  const em=el('td'),link=el('a',null,r.email);link.href='mailto:'+r.email+'?subject='+encodeURIComponent(r.source+': '+r.type);em.append(link);
   const dt=el('td',null,r.details||'—');dt.style.cssText='white-space:pre-wrap;min-width:220px;word-break:break-word';
   const td=el('td'),a=el('div','acts');td.append(a);
   const B=(t,fn,c)=>{const b=el('button',c,t);b.onclick=fn;a.append(b)};

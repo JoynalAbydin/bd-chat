@@ -67,20 +67,31 @@ app.post('/api/login', async (req, res) => {
 
 /* ---------- সাহায্যের আবেদন (লগইন ছাড়াও পাঠানো যায়) ---------- */
 const reqHits = new Map(); // IP -> গত ১ ঘণ্টার আবেদনের সময়
+const TRANSIT_ORIGIN = process.env.TRANSIT_ORIGIN || 'https://joynalabydin.github.io';
+const SOURCES = { 'transit-login': 'ট্রানজিট (লগইন পেজ)', 'transit-contact': 'ট্রানজিট (কন্টাক্ট পেজ)' };
+app.use('/api/requests', (req, res, next) => { // ট্রানজিট সাইট থেকে আবেদন পাঠানোর অনুমতি
+  if (req.headers.origin === TRANSIT_ORIGIN)
+    res.set({ 'Access-Control-Allow-Origin': TRANSIT_ORIGIN, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST', Vary: 'Origin' });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.post('/api/requests', async (req, res) => {
   try {
     const b = req.body || {}, t = x => String(x || '').trim();
-    const name = t(b.name).slice(0, 30), mobile = t(b.mobile), email = t(b.email).slice(0, 100), details = t(b.details).slice(0, 1000);
-    const type = ['পাসওয়ার্ড রিসেট', 'অ্যাকাউন্ট সমস্যা', 'অন্যান্য'].includes(b.type) ? b.type : 'অন্যান্য';
+    const name = t(b.name).slice(0, 30), mobile = t(b.mobile), email = t(b.email).slice(0, 100), details = t(b.details).slice(0, 2000);
+    const transit = req.headers.origin === TRANSIT_ORIGIN && Object.hasOwn(SOURCES, b.source);
+    const source = transit ? SOURCES[b.source] : 'bd Chat';
+    const type = transit ? t(b.type).slice(0, 60) || 'অন্যান্য'
+      : ['পাসওয়ার্ড রিসেট', 'অ্যাকাউন্ট সমস্যা', 'অন্যান্য'].includes(b.type) ? b.type : 'অন্যান্য';
     const bad = m => res.status(400).json({ error: m });
     if (!name) return bad('নাম দিন');
-    if (!/^\d{11}$/.test(mobile)) return bad('মোবাইল নাম্বার ১১ সংখ্যার হতে হবে');
+    if (!(transit && !mobile) && !/^\d{11}$/.test(mobile)) return bad('মোবাইল নাম্বার ১১ সংখ্যার হতে হবে');
     if (!/^[^\s@<>"?&#]+@[^\s@<>"?&#]+\.[^\s@<>"?&#]+$/.test(email)) return bad('সঠিক ইমেইল দিন');
     const hits = (reqHits.get(req.ip) || []).filter(x => x > Date.now() - 36e5);
-    const pending = Number((await q('SELECT COUNT(*) c FROM requests WHERE mobile=? AND done=0', [mobile])).rows[0].c);
+    const pending = Number((await q("SELECT COUNT(*) c FROM requests WHERE done=0 AND (email=? OR (mobile!='' AND mobile=?))", [email, mobile])).rows[0].c);
     if (hits.length >= 5 || pending >= 3) return res.status(429).json({ error: 'আপনার আবেদন আগেই জমা আছে, অনুগ্রহ করে অপেক্ষা করুন' });
     reqHits.set(req.ip, [...hits, Date.now()]);
-    await q('INSERT INTO requests(name,mobile,email,type,details,ts,done) VALUES(?,?,?,?,?,?,0)', [name, mobile, email, type, details, Date.now()]);
+    await q('INSERT INTO requests(name,mobile,email,type,details,ts,done,source) VALUES(?,?,?,?,?,?,0,?)', [name, mobile, email, type, details, Date.now(), source]);
     res.json({ ok: 1 });
   } catch (e) { console.error(e); res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে' }); }
 });
@@ -373,6 +384,7 @@ const admin = require('./admin')({ app, io, q, db, online, meta, members, hash, 
   try { await q('ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
   for (const c of ['file_id TEXT', 'file_name TEXT', 'file_mime TEXT', 'file_size INTEGER'])
     try { await q('ALTER TABLE messages ADD COLUMN ' + c); } catch (e) { /* কলাম আগে থেকেই আছে */ }
+  try { await q('ALTER TABLE requests ADD COLUMN source TEXT'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
   await admin.ensureAdmin();
   const port = process.env.PORT || 3000;
   server.listen(port, () => console.log('Chat running on port ' + port));

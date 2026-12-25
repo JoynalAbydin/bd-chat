@@ -41,7 +41,7 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
   /* ইউজারদের আবেদন */
   app.get(A + '/requests', guard, wrap(async (req, res) => {
     const rows = (await q('SELECT * FROM requests ORDER BY done, id DESC LIMIT 300')).rows;
-    res.json(rows.map(r => ({ id: num(r.id), name: r.name, mobile: r.mobile, email: r.email, type: r.type, details: r.details, ts: num(r.ts), done: !!r.done })));
+    res.json(rows.map(r => ({ id: num(r.id), name: r.name, mobile: r.mobile, email: r.email, source: r.source || 'bd Chat', type: r.type, details: r.details, ts: num(r.ts), done: !!r.done })));
   }));
   app.post(A + '/requests/:id/done', guard, wrap(async (req, res) => {
     await q('UPDATE requests SET done=1 WHERE id=?', [req.params.id]);
