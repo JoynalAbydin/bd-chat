@@ -3,11 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>bd Chat - Mini Chat</title>
-<meta name="application-name" content="Mini Chat">
-<meta name="description" content="Mini Chat - সহজ রিয়েলটাইম চ্যাট">
-<meta property="og:site_name" content="Mini Chat">
-<meta property="og:title" content="Mini Chat">
+<title>চ্যাট</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#008069">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="বাংলা চ্যাট">
 <style>
 :root{--hd:#008069;--bg:#efeae2;--side:#fff;--panel:#f0f2f5;--text:#111b21;--sub:#667781;--out:#d9fdd3;--in:#fff;--line:#e9edef;--accent:#00a884;--tick:#53bdeb}
 [data-theme=dark]{--hd:#202c33;--bg:#0b141a;--side:#111b21;--panel:#202c33;--text:#e9edef;--sub:#8696a0;--out:#005c4b;--in:#202c33;--line:#222d34}
@@ -19,7 +22,7 @@ button{border:0;background:none;color:inherit;font-size:20px;cursor:pointer;padd
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent)}
 header{background:var(--hd);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px;min-height:58px;padding-top:max(10px,env(safe-area-inset-top))}
 header span{margin-left:auto;display:flex;gap:2px}
-#auth{display:grid;place-items:center;min-height:100dvh;padding:16px 0}
+#auth{display:grid;place-items:center;height:100dvh}
 .card{background:var(--side);padding:28px;border-radius:12px;width:min(360px,92vw);display:flex;flex-direction:column;gap:12px;box-shadow:0 4px 20px #0002}
 .card h1{font-size:24px;text-align:center}
 input{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--text)}
@@ -28,18 +31,7 @@ input{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;b
 #sw{color:var(--accent);text-align:center;cursor:pointer;font-size:14px}
 #app{display:flex;height:100dvh;max-width:1500px;margin:auto;background:var(--side)}
 #side{width:380px;border-right:1px solid var(--line);display:flex;flex-direction:column;flex-shrink:0}
-#list{overflow:auto;flex:1;display:flex;flex-direction:column}
-#list>*{flex-shrink:0}
-.qr{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;font-size:13px;color:var(--sub)}
-.qr img{border-radius:8px;background:#fff}
-#list .qr{margin-top:auto;padding:1.5in 16px max(14px,env(safe-area-inset-bottom))}
-.lnk{color:var(--accent);text-align:center;cursor:pointer;font-size:14px}
-select{padding:11px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--panel);color:var(--text)}
-#rd{flex:none;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
-dialog{max-height:92dvh;overflow:auto}
-.msgline{font-size:13px;min-height:1.2em;color:#e53935}.msgline.ok{color:var(--accent)}
-.btns{flex-wrap:wrap}
-.btns .pri{background:var(--accent);color:#fff}
+#list{overflow:auto;flex:1}
 .hint{padding:24px;color:var(--sub);text-align:center}
 .row{display:flex;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
 .row:hover,.row.on{background:var(--panel)}
@@ -61,7 +53,6 @@ dialog{max-height:92dvh;overflow:auto}
 .who{font-size:12px;color:var(--accent);font-weight:600}
 .meta{font-size:11px;color:var(--sub);float:right;margin:6px 0 -2px 10px}
 .tick.seen{color:var(--tick)}
-.del{font-size:12px;padding:0 2px 0 6px;opacity:.55;vertical-align:baseline}.del:hover{opacity:1}
 .pic{display:block;max-width:240px;max-height:300px;width:100%;border-radius:6px;cursor:zoom-in;background:var(--panel);min-height:60px;object-fit:cover}
 .pdf{display:block;background:var(--panel);border-radius:8px;padding:10px 12px;font-size:14px;text-align:left;word-break:break-all}
 .file .exp{display:block;color:var(--sub);font-size:11px;margin-top:3px}.file .gone{color:var(--sub);font-size:13px;font-style:italic}
@@ -75,6 +66,19 @@ dialog .card{box-shadow:none;padding:0;width:auto}
 .btns{display:flex;gap:8px;justify-content:flex-end}
 .btns button{font-size:15px;border-radius:8px;padding:8px 16px}
 #dok{background:var(--accent);color:#fff}
+.msg{position:relative}
+.fw{position:absolute;top:50%;transform:translateY(-50%);font-size:15px;padding:4px 6px;opacity:0;background:var(--panel);color:var(--sub)}
+.msg.out .fw{left:-34px}.msg.in .fw{right:-34px}
+.msg:hover .fw,.fw:focus{opacity:1}
+@media(hover:none){.fw{opacity:.55}}
+.fwd{font-size:12px;color:var(--sub);font-style:italic}
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:20}
+#nbar{background:var(--panel);padding:10px 14px;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+#nbar button{font-size:14px;background:var(--accent);color:#fff;border-radius:8px;padding:6px 10px;flex-shrink:0}
+#fl{max-height:38vh;overflow:auto}.frow{display:flex;gap:10px;padding:8px 2px;align-items:center;cursor:pointer}
+.fnew{display:flex;gap:6px}.fnew input{flex:1;min-width:0}
+#fe{color:#e53935;font-size:13px;min-height:1.2em}
+.card button.inst{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:15px}
 @media(max-width:700px){
  #side{width:100%}#main{display:none}
  #app.in #side{display:none}#app.in #main{display:flex}
@@ -85,16 +89,15 @@ dialog .card{box-shadow:none;padding:0;width:auto}
 <body>
 <div id="auth" hidden>
  <div class="card">
-  <div class="qr"><img src="/qr.svg" alt="bd Chat QR কোড" width="130" height="130"><small>QR কোডটি স্ক্যান করে সরাসরি আমাদের সাইটে প্রবেশ করুন</small></div>
-  <h1>💬 bd Chat</h1>
+  <h1>💬 চ্যাট</h1>
   <input id="id" inputmode="numeric" maxlength="11" placeholder="১১ সংখ্যার নাম্বার" autocomplete="username">
   <input id="nm" placeholder="আপনার নাম" hidden>
   <input id="pw" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর)" autocomplete="current-password">
-  <small style="color:var(--sub)">🔐 আপনার পাসওয়ার্ডটি যত্ন করে মনে রাখুন। ভুলে গেলে অ্যাকাউন্টে প্রবেশ করতে পারবেন না।</small>
+  <small style="color:var(--sub)">⚠ মেসেজ এনক্রিপ্টেড নয়; অ্যাডমিন চ্যাট দেখতে ও নিয়ন্ত্রণ করতে পারেন।</small>
   <div id="err"></div>
   <button id="go">লগইন</button>
   <a id="sw" tabindex="0">নতুন অ্যাকাউন্ট খুলুন</a>
-  <a class="lnk" id="help" tabindex="0">পাসওয়ার্ড ভুলে গেছেন বা সাহায্য দরকার?</a>
+  <button class="inst" data-inst hidden>📲 অ্যাপ হিসেবে ইনস্টল করুন</button>
  </div>
 </div>
 
@@ -102,14 +105,14 @@ dialog .card{box-shadow:none;padding:0;width:auto}
  <aside id="side">
   <header><b id="meName"></b>
    <span>
-    <button id="bNote" title="Notes">📝</button>
-    <button id="bMe" title="আমার প্রোফাইল">👤</button>
     <button id="bNew" title="নতুন চ্যাট">➕</button>
     <button id="bGrp" title="নতুন গ্রুপ">👥</button>
+    <button data-inst title="অ্যাপ ইনস্টল করুন" hidden>📲</button>
     <button id="bTheme" title="ডার্ক মোড">🌓</button>
     <button id="bOut" title="লগআউট">⏻</button>
    </span>
   </header>
+  <div id="nbar" hidden><span>🔔 নতুন মেসেজের নোটিফিকেশন চালু করুন</span><button id="nbtn">চালু করুন</button></div>
   <div id="list"></div>
  </aside>
  <main id="main">
@@ -141,33 +144,17 @@ dialog .card{box-shadow:none;padding:0;width:auto}
  </div>
 </dialog>
 
-<dialog id="pdlg">
+<dialog id="fdlg">
  <div class="card">
-  <b>👤 আমার প্রোফাইল</b>
-  <div>নাম: <b id="pn"></b></div>
-  <div>ফোন নাম্বার: <b id="pp"></b></div>
-  <b>পাসওয়ার্ড পরিবর্তন</b>
-  <input id="po" type="password" placeholder="বর্তমান পাসওয়ার্ড" autocomplete="current-password">
-  <input id="p1" type="password" placeholder="নতুন পাসওয়ার্ড (কমপক্ষে ৪ অক্ষর)" autocomplete="new-password">
-  <input id="p2" type="password" placeholder="নতুন পাসওয়ার্ড আবার লিখুন" autocomplete="new-password">
-  <div id="pm" class="msgline"></div>
-  <div class="btns"><button id="phelp">সাহায্যের আবেদন</button><button id="pclose">বন্ধ</button><button id="psave" class="pri">পরিবর্তন করুন</button></div>
+  <b>↪ ফরওয়ার্ড করুন</b>
+  <div class="sub" id="fprev" style="color:var(--sub);font-size:13px;max-height:3em;overflow:hidden"></div>
+  <div id="fl"></div>
+  <div class="fnew"><input id="fn" inputmode="numeric" placeholder="নতুন নাম্বার (১১ সংখ্যা)"><button id="fadd">যোগ</button></div>
+  <div id="fe"></div>
+  <div class="btns"><button id="fcancel">বাতিল</button><button id="fok">ফরওয়ার্ড</button></div>
  </div>
 </dialog>
-
-<dialog id="rdlg">
- <div class="card">
-  <b>🆘 সাহায্যের আবেদন</b>
-  <select id="rt"><option>পাসওয়ার্ড রিসেট</option><option>অ্যাকাউন্ট সমস্যা</option><option>অন্যান্য</option></select>
-  <input id="rn" placeholder="আপনার নাম" maxlength="30">
-  <input id="rm" inputmode="numeric" placeholder="মোবাইল নাম্বার (১১ সংখ্যা)" maxlength="11">
-  <input id="re" type="email" placeholder="আপনার ইমেইল">
-  <textarea id="rd" rows="3" maxlength="1000" placeholder="সমস্যাটি লিখুন (ঐচ্ছিক)"></textarea>
-  <small style="color:var(--sub)">সমাধান আপনার ইমেইলে জানানো হবে।</small>
-  <div id="rmsg" class="msgline"></div>
-  <div class="btns"><button id="rclose">বন্ধ</button><button id="rsend" class="pri">আবেদন পাঠান</button></div>
- </div>
-</dialog>
+<div id="toast" hidden></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -193,32 +180,31 @@ $('#go').onclick=async()=>{
   const d=await r.json();if(!r.ok){$('#err').textContent=d.error;return}
   token=d.token;localStorage.setItem('token',token);start()}catch{$('#err').textContent='ইন্টারনেট সংযোগ চেক করুন'}};
 $('#pw').onkeydown=e=>{if(e.key==='Enter')$('#go').click()};
-const logout=()=>{localStorage.removeItem('token');location.reload()};
+const logout=async()=>{
+ try{const reg=await navigator.serviceWorker.getRegistration();const sub=reg&&await reg.pushManager.getSubscription();
+  if(sub){await fetch('/api/push/unsubscribe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({endpoint:sub.endpoint})});await sub.unsubscribe()}}catch{}
+ localStorage.removeItem('token');location.reload()};
 $('#bOut').onclick=logout;
 
 /* list */
 const typingText=c=>{const n=Object.values(typing[c.id]||{}).map(o=>o.name);return n.length?(c.type==='group'?n[0]+' ':'')+'টাইপ করছে...':''};
-const qrBox=el('div','qr');{const i=el('img');i.src='/qr.svg';i.alt='bd Chat QR কোড';i.width=i.height=140;
- qrBox.append(i,el('small',null,'এই QR কোড স্ক্যান করে যে কেউ আমাদের সাইটে প্রবেশ করতে পারবেন'))}
-const byOrder=(a,b)=>(b.type==='notes')-(a.type==='notes')||((b.last&&b.last.ts)||0)-((a.last&&a.last.ts)||0);
-const icon=c=>c.type==='group'?'👥':c.type==='notes'?'📝':(c.title[0]||'?');
-function renderList(){const L=$('#list');L.replaceChildren();chats.sort(byOrder);
+function renderList(){const L=$('#list');L.replaceChildren();
+ const tot=chats.reduce((a,c)=>a+(c.unread||0),0);document.title=(tot?'('+tot+') ':'')+'চ্যাট';
+ if(navigator.setAppBadge)(tot?navigator.setAppBadge(tot):navigator.clearAppBadge()).catch(()=>{});
+ if(!chats.length){L.append(el('p','hint','এখনো কোনো চ্যাট নেই। ➕ চেপে নাম্বার দিয়ে চ্যাট শুরু করুন।'));return}
  for(const c of chats){const r=el('div','row'+(cur&&cur.id===c.id?' on':''));
-  const av=el('div','av',icon(c));
+  const av=el('div','av',c.type==='group'?'👥':(c.title[0]||'?'));
   if(c.type==='dm'&&pres[c.peer]&&pres[c.peer].online)av.classList.add('online');
   const mid=el('div','mid');mid.append(el('b',null,c.title));
   const t=typingText(c);
-  mid.append(el('small',t?'green':null,t||(c.last?(c.type!=='notes'&&c.last.sender===me.id?'আপনি: ':'')+c.last.body:'')));
+  mid.append(el('small',t?'green':null,t||(c.last?(c.last.sender===me.id?'আপনি: ':'')+c.last.body:'')));
   const rt=el('div','rt');rt.append(el('small',null,c.last?T(c.last.ts):''));
   if(c.unread)rt.append(el('span','badge',c.unread));
-  r.append(av,mid,rt);r.onclick=()=>openChat(c.id);L.append(r)}
- if(!chats.some(c=>c.type!=='notes'))L.append(el('p','hint','এখনো কোনো চ্যাট নেই। ➕ চেপে নাম্বার দিয়ে চ্যাট শুরু করুন।'));
- L.append(qrBox)}
+  r.append(av,mid,rt);r.onclick=()=>openChat(c.id);L.append(r)}}
 
 /* chat pane */
 function head(){if(!cur)return;let s='';const t=typingText(cur);
- if(cur.type==='notes')s='নিজের জন্য লিখে রাখুন · ফাইল ২৪ ঘণ্টা থাকে';
- else if(t)s=t;else if(cur.type==='group')s='গ্রুপ চ্যাট';
+ if(t)s=t;else if(cur.type==='group')s='গ্রুপ চ্যাট';
  else{const p=pres[cur.peer];s=p?(p.online?'অনলাইন':(p.lastSeen?'সর্বশেষ দেখা: '+D(p.lastSeen)+', '+T(p.lastSeen):'')):''}
  $('#cs').textContent=s}
 const seen=m=>cur.type==='dm'&&m.id<=(peerRead[cur.id]||0);
@@ -227,18 +213,17 @@ function renderMsgs(){const box=$('#msgs');box.replaceChildren();let ld='';
   if(d!==ld){ld=d;box.append(el('div','day',D(m.ts)))}
   const mine=m.sender===me.id,b=el('div','msg '+(mine?'out':'in'));
   if(!mine&&cur.type==='group')b.append(el('div','who',m.senderName));
+  if(m.fwd)b.append(el('div','fwd','↪ ফরওয়ার্ড করা'));
   if(m.file)b.append(fileEl(m));else b.append(el('span',null,m.body));
+  if(!(m.file&&m.file.gone)){const fw=el('button','fw','↪');fw.title='ফরওয়ার্ড';fw.onclick=()=>openFwd(m);b.append(fw)}
   const mt=el('span','meta',T(m.ts)+' ');
-  if(mine&&cur.type!=='notes')mt.append(el('span','tick'+(seen(m)?' seen':''),(cur.type==='dm'&&m.status>=1)||seen(m)?'✓✓':'✓'));
-  if(mine){const x=el('button','del','🗑');x.title='ডিলিট করুন';x.onclick=()=>delMsg(m.id);mt.append(x)}
+  if(mine)mt.append(el('span','tick'+(seen(m)?' seen':''),(cur.type==='dm'&&m.status>=1)||seen(m)?'✓✓':'✓'));
   b.append(mt);box.append(b)}
  box.scrollTop=box.scrollHeight}
-function delMsg(id){if(!confirm(cur.type==='notes'?'নোটটি ডিলিট করবেন?':'মেসেজটি সবার কাছ থেকে ডিলিট করবেন?'))return;
- sock.emit('delete_message',{id},r=>{if(r&&r.error)alert(r.error)})}
 function markRead(){if(!cur||document.hidden)return;sock.emit('read',{chatId:cur.id});if(cur.unread){cur.unread=0;renderList()}}
 function openChat(id){cur=chats.find(c=>c.id===id);if(!cur)return;
  $('#app').classList.add('in');$('#empty').hidden=true;$('#chat').hidden=false;
- $('#ct').textContent=cur.title;$('#cav').textContent=icon(cur);
+ $('#ct').textContent=cur.title;$('#cav').textContent=cur.type==='group'?'👥':cur.title[0];
  head();renderList();$('#msgs').replaceChildren();
  if(cur.type==='dm')sock.emit('get_presence',{ids:[cur.peer]},p=>{Object.assign(pres,p);head();renderList()});
  sock.emit('history',{chatId:id},d=>{if(!d||d.error||!cur||cur.id!==id)return;
@@ -269,9 +254,9 @@ function shrink(file){return new Promise((res,rej)=>{const i=new Image(),u=URL.c
 $('#att').onclick=()=>{if(cur)$('#fin').click()};
 $('#fin').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!cur)return;
  let blob=f,type=f.type,name=f.name;
- if(type==='application/pdf'){if(f.size>10485760)return alert('PDF সর্বোচ্চ ১০ MB হতে পারবে')}
- else if(type==='image/gif'){if(f.size>10485760)return alert('ছবি সর্বোচ্চ ১০ MB হতে পারবে')}
- else if(type.startsWith('image/')){try{blob=await shrink(f);type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}catch{if(f.size>10485760)return alert('ছবিটি বেশি বড়')}}
+ if(type==='application/pdf'){if(f.size>5242880)return alert('PDF সর্বোচ্চ ৫ MB হতে পারবে')}
+ else if(type==='image/gif'){if(f.size>5242880)return alert('ছবি সর্বোচ্চ ৫ MB হতে পারবে')}
+ else if(type.startsWith('image/')){try{blob=await shrink(f);type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}catch{if(f.size>5242880)return alert('ছবিটি বেশি বড়')}}
  else return alert('শুধু ছবি ও PDF পাঠানো যাবে');
  $('#cs').textContent='ফাইল পাঠানো হচ্ছে...';
  try{const r=await fetch('/api/upload?chatId='+encodeURIComponent(cur.id)+'&type='+encodeURIComponent(type)+'&name='+encodeURIComponent(name),
@@ -279,6 +264,57 @@ $('#fin').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||
   if(!r.ok){const d=await r.json().catch(()=>({}));alert(d.error||'ফাইল পাঠানো যায়নি')}}
  catch{alert('ইন্টারনেট সংযোগ চেক করুন')}
  head()};
+
+/* টোস্ট ও শব্দ */
+function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(e._t);e._t=setTimeout(()=>e.hidden=true,2600)}
+let actx;function beep(){try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();
+ o.connect(g);g.connect(actx.destination);o.frequency.value=880;g.gain.setValueAtTime(.08,actx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+.25);o.start();o.stop(actx.currentTime+.25)}catch{}}
+
+/* ফরওয়ার্ড */
+let fwdMsg=null,fsel=new Set();
+function renderFl(){const L=$('#fl');L.replaceChildren();
+ for(const c of chats){const r=el('label','frow'),cb=el('input');cb.type='checkbox';cb.checked=fsel.has(c.id);
+  cb.onchange=()=>{cb.checked?fsel.add(c.id):fsel.delete(c.id)};r.append(cb,el('span',null,(c.type==='group'?'👥 ':'')+c.title));L.append(r)}}
+function openFwd(m){fwdMsg=m;fsel=new Set();$('#fprev').textContent=m.body;$('#fe').textContent='';$('#fn').value='';renderFl();$('#fdlg').showModal()}
+$('#fadd').onclick=()=>sock.emit('find_user',{id:bn($('#fn').value.trim())},r=>{
+ if(r.error){$('#fe').textContent=r.error;return}
+ const cid='dm:'+[me.id,r.user.id].sort().join(':');
+ if(!chats.some(c=>c.id===cid))chats.unshift({id:cid,type:'dm',peer:r.user.id,title:r.user.name,last:null,unread:0});
+ fsel.add(cid);$('#fn').value='';$('#fe').textContent='';renderFl();renderList()});
+$('#fcancel').onclick=()=>$('#fdlg').close();
+$('#fok').onclick=()=>{if(!fsel.size){$('#fe').textContent='কমপক্ষে একটি চ্যাট বাছুন';return}
+ sock.emit('forward',{id:fwdMsg.id,to:[...fsel]},r=>{if(r.error){$('#fe').textContent=r.error;return}$('#fdlg').close();toast('ফরওয়ার্ড হয়েছে ✅')})};
+
+/* নোটিফিকেশন */
+const b64=s=>{const p='='.repeat((4-s.length%4)%4),r=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))};
+async function subscribePush(){try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+ if(!sub){const {key}=await(await fetch('/api/push/key')).json();if(!key)return;sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(key)})}
+ await fetch('/api/push/subscribe',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(sub)})}catch(e){console.warn('push',e)}}
+async function pushState(){
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){$('#nbar').hidden=true;return}
+ if(Notification.permission==='granted')await subscribePush();
+ $('#nbar').hidden=Notification.permission!=='default'}
+$('#nbtn').onclick=async()=>{const p=await Notification.requestPermission();$('#nbar').hidden=true;if(p==='granted'){await subscribePush();toast('নোটিফিকেশন চালু হয়েছে ✅')}};
+
+/* ইনস্টল (হোম স্ক্রিন / ডেস্কটপ শর্টকাট) */
+let dip=null;const insts=document.querySelectorAll('[data-inst]');
+const standalone=matchMedia('(display-mode:standalone)').matches||navigator.standalone;
+const showInst=v=>insts.forEach(b=>b.hidden=!v);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;showInst(true)});
+addEventListener('appinstalled',()=>{dip=null;showInst(false);toast('অ্যাপ ইনস্টল হয়েছে ✅')});
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone)showInst(true);
+insts.forEach(b=>b.onclick=async()=>{
+ if(dip){dip.prompt();await dip.userChoice;dip=null;showInst(false)}
+ else alert('iPhone/iPad-এ: Safari-র নিচের Share (⬆) বাটন চাপুন → "Add to Home Screen" বেছে নিন।')});
+
+/* সার্ভিস ওয়ার্কার ও নোটিফিকেশনে ক্লিক */
+let pending=new URLSearchParams(location.search).get('chat'),newFlag=!!new URLSearchParams(location.search).get('new');
+if(location.search)history.replaceState(null,'','/');
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});
+ navigator.serviceWorker.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='open'){if(chats.some(c=>c.id===d.chatId))openChat(d.chatId);else pending=d.chatId}})}
+function afterInit(){pushState();
+ if(pending&&chats.some(c=>c.id===pending)){const id=pending;pending=null;openChat(id)}
+ if(newFlag){newFlag=false;$('#bNew').click()}}
 
 /* composer */
 const grow=()=>{const t=$('#inp');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,120)+'px'};
@@ -306,39 +342,16 @@ $('#bGrp').onclick=()=>ask('নতুন গ্রুপ','গ্রুপের
  sock.emit('create_group',{name:a,members:bn(b).split(/[\s,]+/).filter(Boolean)},r=>{if(r.error)return res(r.error);
   chats.unshift(r.chat);openChat(r.chat.id);res('')})));
 
-/* notes, প্রোফাইল ও আবেদন */
-$('#bNote').onclick=()=>openChat('notes:'+me.id);
-$('#bMe').onclick=()=>{$('#pn').textContent=me.name;$('#pp').textContent=me.id;
- $('#po').value=$('#p1').value=$('#p2').value='';$('#pm').textContent='';$('#pdlg').showModal()};
-$('#pclose').onclick=()=>$('#pdlg').close();
-$('#psave').onclick=()=>{const m=$('#pm'),p=$('#p1').value;m.className='msgline';
- if(p!==$('#p2').value){m.textContent='নতুন পাসওয়ার্ড দুটি মিলছে না';return}
- sock.emit('change_password',{old:$('#po').value,password:p},r=>{if(r.error){m.textContent=r.error;return}
-  token=r.token;localStorage.setItem('token',token);sock.auth.token=token;
-  $('#po').value=$('#p1').value=$('#p2').value='';m.className='msgline ok';m.textContent='পাসওয়ার্ড পরিবর্তন হয়েছে'})};
-function openHelp(){$('#rn').value=me?me.name:'';$('#rm').value=me?me.id:bn($('#id').value.trim());
- $('#re').value=$('#rd').value='';$('#rmsg').textContent='';$('#rsend').disabled=false;$('#rdlg').showModal()}
-$('#help').onclick=openHelp;
-$('#phelp').onclick=()=>{$('#pdlg').close();openHelp()};
-$('#rclose').onclick=()=>$('#rdlg').close();
-$('#rsend').onclick=async()=>{const m=$('#rmsg'),b=$('#rsend');b.disabled=true;m.className='msgline';m.textContent='';
- try{const r=await fetch('/api/requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(
-   {type:$('#rt').value,name:$('#rn').value,mobile:bn($('#rm').value.trim()),email:$('#re').value,details:$('#rd').value})});
-  const d=await r.json();if(!r.ok){m.textContent=d.error;b.disabled=false;return}
-  m.className='msgline ok';m.textContent='আবেদন জমা হয়েছে। সমাধান ইমেইলে জানানো হবে।'}
- catch{m.textContent='ইন্টারনেট সংযোগ চেক করুন';b.disabled=false}};
-
 /* socket */
 function start(){
  sock=io({auth:{token}});
- sock.on('disconnect',r=>{if(r==='io server disconnect')location.reload()});
  sock.on('connect_error',e=>{if(e.message==='auth')logout()});
  sock.on('init',d=>{me=d.me;chats=d.chats;$('#auth').hidden=true;$('#app').hidden=false;$('#meName').textContent=me.name;
   if(cur&&!chats.some(c=>c.id===cur.id))chats.unshift(cur);
   renderList();
   const ids=chats.filter(c=>c.type==='dm').map(c=>c.peer);
   if(ids.length)sock.emit('get_presence',{ids},p=>{Object.assign(pres,p);renderList();head()});
-  if(cur)openChat(cur.id)});
+  if(cur)openChat(cur.id);afterInit()});
  sock.on('message',m=>{
   let c=chats.find(x=>x.id===m.chatId);
   if(!c){c=m.chat;c.unread=0;chats.push(c);
@@ -348,6 +361,7 @@ function start(){
   if(cur&&cur.id===c.id){const a=msgs[c.id]=msgs[c.id]||[];if(!a.some(x=>x.id===m.id))a.push(m);
    renderMsgs();if(m.sender!==me.id)markRead()}
   else if(m.sender!==me.id)c.unread++;
+  if(m.sender!==me.id&&(document.hidden||!(cur&&cur.id===c.id)))beep();
   chats.sort((a,b)=>((b.last&&b.last.ts)||0)-((a.last&&a.last.ts)||0));renderList();head()});
  sock.on('delivered',({chatId,ids})=>{(msgs[chatId]||[]).forEach(m=>{if(ids.includes(m.id))m.status=1});if(cur&&cur.id===chatId)renderMsgs()});
  sock.on('read_receipt',({chatId,upTo})=>{peerRead[chatId]=upTo;if(cur&&cur.id===chatId)renderMsgs()});
@@ -358,10 +372,7 @@ function start(){
   renderList();head()});
  sock.on('chat_added',c=>{if(!chats.some(x=>x.id===c.id)){chats.unshift(c);renderList()}});
  sock.on('chat_deleted',({chatId})=>{chats=chats.filter(c=>c.id!==chatId);delete msgs[chatId];if(cur&&cur.id===chatId)$('#back').click();renderList()});
- sock.on('message_deleted',({chatId,id,last,unread})=>{if(msgs[chatId])msgs[chatId]=msgs[chatId].filter(m=>m.id!==id);
-  const c=chats.find(x=>x.id===chatId);
-  if(c&&last!==undefined){c.last=last;c.unread=unread;chats.sort((a,b)=>((b.last&&b.last.ts)||0)-((a.last&&a.last.ts)||0));renderList()}
-  if(cur&&cur.id===chatId){const box=$('#msgs'),top=box.scrollTop;renderMsgs();box.scrollTop=top}});
+ sock.on('message_deleted',({chatId,id})=>{if(msgs[chatId])msgs[chatId]=msgs[chatId].filter(m=>m.id!==id);if(cur&&cur.id===chatId)renderMsgs()});
  sock.on('chat_renamed',({chatId,title})=>{const c=chats.find(x=>x.id===chatId);if(c){c.title=title;if(cur&&cur.id===chatId)$('#ct').textContent=title;renderList()}});
 }
 if(token)start();else $('#auth').hidden=false;

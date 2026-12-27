@@ -1,0 +1,20 @@
+{
+  "name": "বাংলা চ্যাট",
+  "short_name": "চ্যাট",
+  "description": "সহজ রিয়েল টাইম বাংলা চ্যাট",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#008069",
+  "theme_color": "#008069",
+  "lang": "bn",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "নতুন চ্যাট", "short_name": "নতুন চ্যাট", "url": "/?new=1", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
