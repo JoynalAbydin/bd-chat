@@ -33,23 +33,8 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
       online: online.size,
       messages: await one('SELECT COUNT(*) c FROM messages'),
       day: await one('SELECT COUNT(*) c FROM messages WHERE ts>=?', [Date.now() - 864e5]),
-      groups: await one('SELECT COUNT(*) c FROM chat_groups'),
-      requests: await one('SELECT COUNT(*) c FROM requests WHERE done=0')
+      groups: await one('SELECT COUNT(*) c FROM chat_groups')
     });
-  }));
-
-  /* ইউজারদের আবেদন */
-  app.get(A + '/requests', guard, wrap(async (req, res) => {
-    const rows = (await q('SELECT * FROM requests ORDER BY done, id DESC LIMIT 300')).rows;
-    res.json(rows.map(r => ({ id: num(r.id), name: r.name, mobile: r.mobile, email: r.email, source: r.source || 'bd Chat', type: r.type, details: r.details, ts: num(r.ts), done: !!r.done })));
-  }));
-  app.post(A + '/requests/:id/done', guard, wrap(async (req, res) => {
-    await q('UPDATE requests SET done=1 WHERE id=?', [req.params.id]);
-    res.json({ ok: 1 });
-  }));
-  app.delete(A + '/requests/:id', guard, wrap(async (req, res) => {
-    await q('DELETE FROM requests WHERE id=?', [req.params.id]);
-    res.json({ ok: 1 });
   }));
 
   /* ইউজার কন্ট্রোল */
@@ -92,6 +77,7 @@ module.exports = ({ app, io, q, db, online, meta, members, hash, check, authToke
       { sql: `DELETE FROM messages WHERE sender=? OR (chat_id LIKE 'dm:%' AND chat_id LIKE ?)`, args: [id, '%' + id + '%'] },
       { sql: `DELETE FROM reads WHERE user_id=? OR chat_id LIKE ?`, args: [id, 'dm:%' + id + '%'] },
       { sql: 'DELETE FROM files WHERE uploader=?', args: [id] },
+      { sql: 'DELETE FROM push_subs WHERE user_id=?', args: [id] },
       { sql: 'DELETE FROM group_members WHERE user_id=?', args: [id] },
       { sql: 'DELETE FROM users WHERE id=?', args: [id] }
     ], 'write');
