@@ -1,6 +1,7 @@
 const express = require('express'), http = require('http'), crypto = require('crypto'), path = require('path');
 const { Server } = require('socket.io');
 const { createClient } = require('@libsql/client');
+const QRCode = require('qrcode');
 const webpush = require('web-push');
 
 const SECRET = process.env.SECRET || 'change-this-secret';
@@ -12,7 +13,13 @@ const db = createClient({
 const q = (sql, args = []) => db.execute({ sql, args });
 
 const app = express();
+app.set('trust proxy', 1); // Render-এর পেছনে আসল https ও IP পেতে
 app.use(express.json());
+// সাইটের ঠিকানার QR কোড (নিজস্ব ডোমেইন থাকলে APP_URL সেট করা যায়)
+app.get('/qr.svg', async (req, res) => {
+  try { res.type('svg').send(await QRCode.toString(process.env.APP_URL || req.protocol + '://' + req.get('host'), { type: 'svg', margin: 2 })); }
+  catch (e) { console.error(e); res.sendStatus(500); }
+});
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (_, r) => r.send('ok'));
 const server = http.createServer(app);
@@ -59,10 +66,42 @@ app.post('/api/login', async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে' }); }
 });
 
+/* ---------- সাহায্যের আবেদন (লগইন ছাড়াও পাঠানো যায়) ---------- */
+const reqHits = new Map(); // IP -> গত ১ ঘণ্টার আবেদনের সময়
+const TRANSIT_ORIGIN = process.env.TRANSIT_ORIGIN || 'https://joynalabydin.github.io';
+const SOURCES = { 'transit-login': 'ট্রানজিট (লগইন পেজ)', 'transit-contact': 'ট্রানজিট (কন্টাক্ট পেজ)' };
+app.use('/api/requests', (req, res, next) => { // ট্রানজিট সাইট থেকে আবেদন পাঠানোর অনুমতি
+  if (req.headers.origin === TRANSIT_ORIGIN)
+    res.set({ 'Access-Control-Allow-Origin': TRANSIT_ORIGIN, 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'POST', Vary: 'Origin' });
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+app.post('/api/requests', async (req, res) => {
+  try {
+    const b = req.body || {}, t = x => String(x || '').trim();
+    const name = t(b.name).slice(0, 30), mobile = t(b.mobile), email = t(b.email).slice(0, 100), details = t(b.details).slice(0, 2000);
+    const transit = req.headers.origin === TRANSIT_ORIGIN && Object.hasOwn(SOURCES, b.source);
+    const source = transit ? SOURCES[b.source] : 'bd Chat';
+    const type = transit ? t(b.type).slice(0, 60) || 'অন্যান্য'
+      : ['পাসওয়ার্ড রিসেট', 'অ্যাকাউন্ট সমস্যা', 'অন্যান্য'].includes(b.type) ? b.type : 'অন্যান্য';
+    const bad = m => res.status(400).json({ error: m });
+    if (!name) return bad('নাম দিন');
+    if (!(transit && !mobile) && !/^\d{11}$/.test(mobile)) return bad('মোবাইল নাম্বার ১১ সংখ্যার হতে হবে');
+    if (!/^[^\s@<>"?&#]+@[^\s@<>"?&#]+\.[^\s@<>"?&#]+$/.test(email)) return bad('সঠিক ইমেইল দিন');
+    const hits = (reqHits.get(req.ip) || []).filter(x => x > Date.now() - 36e5);
+    const pending = Number((await q("SELECT COUNT(*) c FROM requests WHERE done=0 AND (email=? OR (mobile!='' AND mobile=?))", [email, mobile])).rows[0].c);
+    if (hits.length >= 5 || pending >= 3) return res.status(429).json({ error: 'আপনার আবেদন আগেই জমা আছে, অনুগ্রহ করে অপেক্ষা করুন' });
+    reqHits.set(req.ip, [...hits, Date.now()]);
+    await q('INSERT INTO requests(name,mobile,email,type,details,ts,done,source) VALUES(?,?,?,?,?,?,0,?)', [name, mobile, email, type, details, Date.now(), source]);
+    res.json({ ok: 1 });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'সার্ভারে সমস্যা হয়েছে' }); }
+});
+
 /* ---------- chat helpers ---------- */
 // DM chat id: "dm:<smallerNumber>:<largerNumber>"   Group chat id: "g:<id>"
 async function can(chatId, uid) {
   if (typeof chatId !== 'string') return false;
+  if (chatId === 'notes:' + uid) return true;
   if (chatId.startsWith('dm:')) {
     const ids = chatId.split(':').slice(1);
     if (ids.length !== 2 || !ids.includes(uid) || !(ids[0] < ids[1])) return false;
@@ -73,10 +112,12 @@ async function can(chatId, uid) {
   return false;
 }
 async function members(chatId) {
+  if (chatId.startsWith('notes:')) return [chatId.slice(6)];
   if (chatId.startsWith('dm:')) return chatId.split(':').slice(1);
   return (await q('SELECT user_id FROM group_members WHERE group_id=?', [chatId.slice(2)])).rows.map(r => r.user_id);
 }
 async function meta(chatId, uid) {
+  if (chatId.startsWith('notes:')) return { id: chatId, type: 'notes', title: 'Notes' };
   if (chatId.startsWith('dm:')) {
     const peer = chatId.split(':').slice(1).find(x => x !== uid);
     const p = (await q('SELECT name FROM users WHERE id=?', [peer])).rows[0];
@@ -86,7 +127,7 @@ async function meta(chatId, uid) {
   return { id: chatId, type: 'group', title: g ? g.name : '?' };
 }
 async function chatList(uid) {
-  const ids = new Set();
+  const ids = new Set(['notes:' + uid]);
   (await q(`SELECT DISTINCT chat_id FROM messages WHERE chat_id LIKE 'dm:%' AND chat_id LIKE ?`, ['%' + uid + '%']))
     .rows.forEach(r => ids.add(r.chat_id));
   (await q('SELECT group_id FROM group_members WHERE user_id=?', [uid])).rows.forEach(r => ids.add('g:' + r.group_id));
@@ -152,6 +193,37 @@ io.on('connection', s => {
     if (!body || !(await can(chatId, uid))) return cb({ error: 1 });
     await postMessage(uid, s.data.name, chatId, body, null);
     cb({ ok: 1 });
+  });
+
+  // নিজের পাঠানো মেসেজ সবার কাছ থেকে ডিলিট
+  on('delete_message', async ({ id }, cb) => {
+    const m = (await q('SELECT chat_id,sender,file_id FROM messages WHERE id=?', [Number(id) || 0])).rows[0];
+    if (!m || m.sender !== uid || !(await can(m.chat_id, uid))) return cb({ error: 'এই মেসেজ ডিলিট করা যাবে না' });
+    const chatId = m.chat_id;
+    if (m.file_id) await q('DELETE FROM files WHERE id=?', [m.file_id]);
+    await q('DELETE FROM messages WHERE id=?', [Number(id)]);
+    const l = (await q('SELECT body,ts,sender FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 1', [chatId])).rows[0];
+    const last = l ? { body: l.body, ts: Number(l.ts), sender: l.sender } : null;
+    for (const r of await members(chatId)) {
+      const unread = Number((await q(
+        `SELECT COUNT(*) c FROM messages WHERE chat_id=? AND sender!=? AND id>COALESCE((SELECT last_id FROM reads WHERE chat_id=? AND user_id=?),0)`,
+        [chatId, r, chatId, r])).rows[0].c);
+      io.to('u:' + r).emit('message_deleted', { chatId, id: Number(id), last, unread });
+    }
+    cb({ ok: 1 });
+  });
+
+  on('change_password', async ({ old, password }, cb) => {
+    if (uid === ADMIN_ID) return cb({ error: 'অ্যাডমিনের পাসওয়ার্ড Render-এর ADMIN_PASSWORD থেকে বদলান' });
+    password = String(password || '');
+    if (password.length < 4) return cb({ error: 'নতুন পাসওয়ার্ড কমপক্ষে ৪ অক্ষর হতে হবে' });
+    const u = (await q('SELECT pass FROM users WHERE id=?', [uid])).rows[0];
+    if (!u || !check(String(old || ''), u.pass)) return cb({ error: 'বর্তমান পাসওয়ার্ড ভুল' });
+    const ph = hash(password);
+    await q('UPDATE users SET pass=? WHERE id=?', [ph, uid]);
+    await q('DELETE FROM push_subs WHERE user_id=?', [uid]); // পুরনো ডিভাইসে আর নোটিফিকেশন যাবে না
+    s.to('u:' + uid).disconnectSockets(true); // অন্য ডিভাইস থেকে লগআউট
+    cb({ token: sign(uid, ph) });
   });
 
   on('forward', async ({ id, to }, cb) => {
@@ -265,14 +337,14 @@ async function postMessage(uid, name, chatId, body, file, fwd) {
     file: file ? { id: file.id, name: file.name, mime: file.mime, size: file.size } : null };
   let sm;
   for (const r of rec) { const m = await meta(chatId, r); if (r === uid) sm = m; io.to('u:' + r).emit('message', { ...msg, chat: m }); }
-  io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
+  if (!chatId.startsWith('notes:')) io.to('admin').emit('admin_message', { ...msg, label: chatId.startsWith('dm:') ? name + ' → ' + sm.title : sm.title + ' (গ্রুপ)' });
   const others = rec.filter(r => r !== uid);
   if (others.length) pushTo(others, { title: chatId.startsWith('dm:') ? name : sm.title + ' • ' + name, body: body.slice(0, 120), chatId }).catch(() => {});
   return msg;
 }
 
 /* ---------- ফাইল শেয়ার (ছবি ও PDF, ২৪ ঘণ্টা পর অটো-ডিলিট) ---------- */
-const FILE_TTL = 24 * 60 * 60 * 1000, MAX_FILE = 5 * 1024 * 1024, DAILY_FILES = 30;
+const FILE_TTL = 24 * 60 * 60 * 1000, MAX_FILE = 10 * 1024 * 1024, DAILY_FILES = 30;
 const sniff = (b, mime) => {
   if (mime === 'application/pdf') return b.slice(0, 5).toString() === '%PDF-';
   if (mime === 'image/jpeg') return b[0] === 0xff && b[1] === 0xd8;
@@ -283,7 +355,7 @@ const sniff = (b, mime) => {
 };
 const bearer = req => (req.headers.authorization || '').replace('Bearer ', '');
 
-app.post('/api/upload', express.raw({ type: () => true, limit: '6mb' }), async (req, res) => {
+app.post('/api/upload', express.raw({ type: () => true, limit: '11mb' }), async (req, res) => {
   try {
     const u = await authToken(bearer(req));
     if (!u) return res.status(401).json({ error: 'আবার লগইন করুন' });
@@ -292,7 +364,7 @@ app.post('/api/upload', express.raw({ type: () => true, limit: '6mb' }), async (
     if (!/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(mime)) return res.status(400).json({ error: 'শুধু ছবি ও PDF পাঠানো যাবে' });
     const buf = req.body;
     if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'ফাইল খালি' });
-    if (buf.length > MAX_FILE) return res.status(400).json({ error: 'ফাইল সর্বোচ্চ ৫ MB হতে পারবে' });
+    if (buf.length > MAX_FILE) return res.status(400).json({ error: 'ফাইল সর্বোচ্চ ১০ MB হতে পারবে' });
     if (!sniff(buf, mime)) return res.status(400).json({ error: 'ফাইলটি সঠিক ছবি/PDF নয়' });
     const cnt = Number((await q('SELECT COUNT(*) c FROM files WHERE uploader=? AND ts>?', [u.id, Date.now() - FILE_TTL])).rows[0].c);
     if (cnt >= DAILY_FILES && u.id !== ADMIN_ID) return res.status(429).json({ error: 'আজকের ফাইল পাঠানোর সীমা (২৪ ঘণ্টায় ৩০টি) শেষ' });
@@ -386,11 +458,13 @@ const admin = require('./admin')({ app, io, q, db, online, meta, members, hash, 
     `CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)`,
     `CREATE TABLE IF NOT EXISTS push_subs(endpoint TEXT PRIMARY KEY, user_id TEXT, p256dh TEXT, auth TEXT, ts INTEGER)`,
     `CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id)`,
+    `CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, mobile TEXT, email TEXT, type TEXT, details TEXT, ts INTEGER, done INTEGER DEFAULT 0)`,
     `CREATE TABLE IF NOT EXISTS reads(chat_id TEXT, user_id TEXT, last_id INTEGER, PRIMARY KEY(chat_id,user_id))`
   ], 'write');
   try { await q('ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
   for (const c of ['file_id TEXT', 'file_name TEXT', 'file_mime TEXT', 'file_size INTEGER', 'fwd INTEGER DEFAULT 0'])
     try { await q('ALTER TABLE messages ADD COLUMN ' + c); } catch (e) { /* কলাম আগে থেকেই আছে */ }
+  try { await q('ALTER TABLE requests ADD COLUMN source TEXT'); } catch (e) { /* কলাম আগে থেকেই আছে */ }
   await admin.ensureAdmin();
   await initPush();
   const port = process.env.PORT || 3000;
