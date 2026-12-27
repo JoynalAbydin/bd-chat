@@ -1,6 +1,6 @@
 {
-  "name": "বাংলা চ্যাট",
-  "short_name": "চ্যাট",
+  "name": "bd Chat",
+  "short_name": "bd Chat",
   "description": "সহজ রিয়েল টাইম বাংলা চ্যাট",
   "start_url": "/",
   "scope": "/",

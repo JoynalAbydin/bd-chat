@@ -66,6 +66,7 @@ th{color:var(--sub);font-weight:600;font-size:13px}
   <button data-t="dash">ড্যাশবোর্ড</button>
   <button data-t="users">ইউজার</button>
   <button data-t="chats">চ্যাট মনিটর</button>
+  <button data-t="reqs" id="rtab">আবেদন</button>
   <span class="sp"></span>
   <button id="out">লগআউট</button>
  </nav>
@@ -80,6 +81,14 @@ th{color:var(--sub);font-weight:600;font-size:13px}
    <div class="tw"><table>
     <thead><tr><th>নাম্বার</th><th>নাম</th><th>অবস্থা</th><th>শেষ দেখা</th><th>মেসেজ</th><th>কাজ</th></tr></thead>
     <tbody id="utb"></tbody>
+   </table></div>
+  </section>
+
+  <section id="reqs" hidden>
+   <p class="sub" style="margin-bottom:10px">⚠ পাসওয়ার্ড রিসেটের আগে আবেদনকারীই অ্যাকাউন্টের মালিক কি না নিশ্চিত হোন।</p>
+   <div class="tw"><table>
+    <thead><tr><th>সময়</th><th>কোথা থেকে</th><th>নাম</th><th>মোবাইল</th><th>ইমেইল</th><th>ধরন</th><th>বিবরণ</th><th>কাজ</th></tr></thead>
+    <tbody id="rtb"></tbody>
    </table></div>
   </section>
 
@@ -122,15 +131,15 @@ async function enter(){
  tab('dash');
  timer=setInterval(()=>{if(!$('#chats').hidden&&viewId)openChat(viewId,true);if(!$('#dash').hidden)stats()},5000)}
 
-async function stats(){const s=await api('/stats');const c=$('#cards');c.replaceChildren();
- [['মোট ইউজার',s.users],['এখন অনলাইন',s.online],['মোট মেসেজ',s.messages],['গত ২৪ ঘণ্টায় মেসেজ',s.day],['গ্রুপ',s.groups]]
+async function stats(){const s=await api('/stats');$('#rtab').textContent='আবেদন'+(s.requests?' ('+s.requests+')':'');const c=$('#cards');c.replaceChildren();
+ [['মোট ইউজার',s.users],['এখন অনলাইন',s.online],['মোট মেসেজ',s.messages],['গত ২৪ ঘণ্টায় মেসেজ',s.day],['গ্রুপ',s.groups],['নতুন আবেদন',s.requests]]
   .forEach(([l,v])=>{const d=el('div','stat');d.append(el('b',null,v),el('small',null,l));c.append(d)})}
 function addFeed(m){const f=$('#feed');if(f.firstChild&&f.firstChild.tagName==='P')f.replaceChildren();
  const d=el('div','f');d.append(el('small',null,F(m.ts)+' · '+m.label),el('div',null,m.senderName+': '+m.body));
  f.prepend(d);while(f.children.length>100)f.lastChild.remove()}
 
-function tab(n){['dash','users','chats'].forEach(x=>{$('#'+x).hidden=x!==n;document.querySelector('[data-t='+x+']').classList.toggle('on',x===n)});
- if(n==='dash')stats();if(n==='users')loadUsers();if(n==='chats')loadChats()}
+function tab(n){['dash','users','chats','reqs'].forEach(x=>{$('#'+x).hidden=x!==n;document.querySelector('[data-t='+x+']').classList.toggle('on',x===n)});
+ if(n==='dash')stats();if(n==='users')loadUsers();if(n==='chats')loadChats();if(n==='reqs')loadReqs()}
 document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 
 /* ইউজার */
@@ -151,6 +160,21 @@ async function loadUsers(){
    B('ডিলিট',async()=>{if(confirm(u.name+' কে এবং তার সব মেসেজ স্থায়ীভাবে মুছে ফেলবেন?')){await api('/users/'+u.id,'DELETE');loadUsers()}},'red')}
   tr.append(td);tb.append(tr)}}
 $('#usb').onclick=loadUsers;$('#us').onkeydown=e=>{if(e.key==='Enter')loadUsers()};
+
+/* আবেদন */
+async function loadReqs(){
+ const list=await api('/requests'),tb=$('#rtb');tb.replaceChildren();
+ if(!list.length){const tr=el('tr'),td=el('td','sub','কোনো আবেদন নেই');td.colSpan=8;tr.append(td);tb.append(tr)}
+ for(const r of list){const tr=el('tr');
+  [F(r.ts),r.source,r.name,r.mobile||'—'].forEach(x=>tr.append(el('td',null,x)));
+  const em=el('td'),link=el('a',null,r.email);link.href='mailto:'+r.email+'?subject='+encodeURIComponent(r.source+': '+r.type);em.append(link);
+  const dt=el('td',null,r.details||'—');dt.style.cssText='white-space:pre-wrap;min-width:220px;word-break:break-word';
+  const td=el('td'),a=el('div','acts');td.append(a);
+  const B=(t,fn,c)=>{const b=el('button',c,t);b.onclick=fn;a.append(b)};
+  if(r.done)a.append(el('small',null,'✅ সমাধান হয়েছে'));
+  else B('সমাধান হয়েছে',async()=>{await api('/requests/'+r.id+'/done','POST');loadReqs();stats()});
+  B('ডিলিট',async()=>{if(confirm('আবেদনটি মুছবেন?')){await api('/requests/'+r.id,'DELETE');loadReqs();stats()}},'red');
+  tr.append(em,el('td',null,r.type),dt,td);tb.append(tr)}}
 
 /* চ্যাট মনিটর */
 async function loadChats(){
